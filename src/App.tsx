@@ -78,13 +78,11 @@ interface FirestoreErrorInfo {
   path: string | null;
   authInfo: {
     userId?: string | null;
-    email?: string | null;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
     tenantId?: string | null;
     providerInfo?: {
       providerId?: string | null;
-      email?: string | null;
     }[];
   };
 }
@@ -98,14 +96,12 @@ function logFirestoreError(
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
       emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
       providerInfo:
         auth.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
-          email: provider.email,
         })) || [],
     },
     operationType,
@@ -816,12 +812,10 @@ export default function App() {
         ...(l.chapter ? { chapter: String(l.chapter) } : {}),
       }));
 
-      // Automatically update shared_progress/{token} in the background if a parent link exists
-      if (tokenToUse) {
-        syncSharedProgressInBackground(tokenToUse, newProgress, sanitizedLogs);
-      }
-
       if (isDummyConfig) {
+        if (tokenToUse) {
+          syncSharedProgressInBackground(tokenToUse, newProgress, sanitizedLogs);
+        }
         setSyncStatus({
           status: 'synced',
           text: `Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
@@ -850,6 +844,11 @@ export default function App() {
           },
           { merge: true }
         );
+        // Update shared_progress/{token} only after the private workspace records the token:
+        // Firestore rules only allow writing the share document whose token matches it.
+        if (tokenToUse) {
+          syncSharedProgressInBackground(tokenToUse, newProgress, sanitizedLogs);
+        }
         setSyncStatus({
           status: 'synced',
           text: `Synced · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
@@ -888,7 +887,7 @@ export default function App() {
       parentShareTokenRef.current = newToken;
       localStorage.setItem('upboard_parent_token', newToken);
 
-      await syncSharedProgressInBackground(newToken, progressRef.current, studyLogsRef.current);
+      // saveWorkspaceToCloud records the new token privately first, then creates the shared document
       await saveWorkspaceToCloud(progressRef.current, studyLogsRef.current, newToken);
     } finally {
       setIsUpdatingShareLink(false);
