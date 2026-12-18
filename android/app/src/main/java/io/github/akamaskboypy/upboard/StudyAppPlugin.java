@@ -1,0 +1,183 @@
+package io.github.akamaskboypy.upboard;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.view.WindowManager;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import java.lang.ref.WeakReference;
+import org.json.JSONArray;
+import org.json.JSONException;
+
+/** Bridge between the web app and the native timer notification, widget and reminders. */
+@CapacitorPlugin(
+    name = "StudyApp",
+    permissions = { @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }) }
+)
+public class StudyAppPlugin extends Plugin {
+
+    private static final String EVENT = "nativeAction";
+    private static final String PENDING_KEY = "pending_actions";
+    private static WeakReference<StudyAppPlugin> instance = new WeakReference<>(null);
+
+    @Override
+    public void load() {
+        instance = new WeakReference<>(this);
+        Notifications.ensureChannels(getContext());
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (instance.get() == this) instance = new WeakReference<>(null);
+        super.handleOnDestroy();
+    }
+
+    // ---------------------------------------------------------------- events to the web app
+
+    private static JSObject toJs(String action, long atMs, TimerState s) {
+        JSObject o = new JSObject();
+        o.put("action", action);
+        o.put("atMs", atMs);
+        if (s != null) o.put("timer", timerToJs(s));
+        return o;
+    }
+
+    private static JSObject timerToJs(TimerState s) {
+        JSObject t = new JSObject();
+        t.put("active", s.active);
+        t.put("running", s.running);
+        t.put("completed", s.completed);
+        t.put("mode", s.mode);
+        t.put("phase", s.phase);
+        t.put("accumMs", s.accumMs);
+        t.put("startedAtMs", s.startedAtMs);
+        t.put("targetSec", s.targetSec);
+        return t;
+    }
+
+    /** Send an action to the web app now, or keep it until the app is opened again. */
+    static void dispatch(Context c, String action, long atMs, TimerState snapshot) {
+        JSObject data = toJs(action, atMs, snapshot);
+        StudyAppPlugin p = instance.get();
+        if (p != null && p.getBridge() != null) {
+            p.notifyListeners(EVENT, data, true);
+            return;
+        }
+        SharedPreferences prefs = TimerState.prefs(c);
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(PENDING_KEY, "[]"));
+            arr.put(data);
+            while (arr.length() > 20) arr.remove(0);
+            prefs.edit().putString(PENDING_KEY, arr.toString()).commit();
+        } catch (JSONException ignored) {
+            prefs.edit().remove(PENDING_KEY).commit();
+        }
+    }
+
+    // ---------------------------------------------------------------- timer
+
+    @PluginMethod
+    public void updateTimer(PluginCall call) {
+        Context c = getContext();
+        TimerState s = new TimerState();
+        s.active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        s.running = s.active && Boolean.TRUE.equals(call.getBoolean("running", false));
+        s.completed = false;
+        s.mode = "stopwatch".equals(call.getString("mode")) ? "stopwatch" : "pomodoro";
+        String phase = call.getString("phase", "focus");
+        s.phase = "shortBreak".equals(phase) || "longBreak".equals(phase) ? phase : "focus";
+        s.title = call.getString("title", "");
+        s.accumMs = Math.max(0L, call.getDouble("accumMs", 0d).longValue());
+        s.startedAtMs = s.running ? Math.max(0L, call.getDouble("startedAtMs", 0d).longValue()) : 0L;
+        if (s.running && s.startedAtMs == 0L) s.startedAtMs = System.currentTimeMillis();
+        s.targetSec = "pomodoro".equals(s.mode) ? Math.max(0, call.getInt("targetSec", 0)) : 0;
+        s.save(c);
+        Alarms.syncTimerEnd(c, s);
+        TimerService.refresh(c);
+        call.resolve();
+    }
+
+    /** Current native timer state plus any actions taken while the web app was not running (cleared once read). */
+    @PluginMethod
+    public void getTimerState(PluginCall call) {
+        Context c = getContext();
+        SharedPreferences prefs = TimerState.prefs(c);
+        JSArray pending = new JSArray();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(PENDING_KEY, "[]"));
+            for (int i = 0; i < arr.length(); i++) pending.put(arr.get(i));
+        } catch (JSONException ignored) {
+            // Corrupt list: ignore it
+        }
+        prefs.edit().remove(PENDING_KEY).commit();
+        JSObject ret = new JSObject();
+        ret.put("timer", timerToJs(TimerState.load(c)));
+        ret.put("pending", pending);
+        call.resolve(ret);
+    }
+
+    // ---------------------------------------------------------------- widget
+
+    @PluginMethod
+    public void updateWidget(PluginCall call) {
+        Context c = getContext();
+        TimerState.prefs(c)
+            .edit()
+            .putString("w_date", call.getString("date", ""))
+            .putInt("w_today_min", Math.max(0, call.getInt("todayMinutes", 0)))
+            .putInt("w_streak", Math.max(0, call.getInt("streakDays", 0)))
+            .putString("w_last_study", call.getString("lastStudyDate", ""))
+            .putInt("w_ready_pct", Math.max(0, call.getInt("readinessPct", 0)))
+            .putInt("w_done", Math.max(0, call.getInt("doneChapters", 0)))
+            .putInt("w_total", Math.max(0, call.getInt("totalChapters", 0)))
+            .apply();
+        StudyWidgetProvider.updateAll(c);
+        call.resolve();
+    }
+
+    // ---------------------------------------------------------------- reminders
+
+    @PluginMethod
+    public void setDailyReminder(PluginCall call) {
+        Context c = getContext();
+        int hour = Math.max(0, Math.min(23, call.getInt("hour", 18)));
+        int minute = Math.max(0, Math.min(59, call.getInt("minute", 0)));
+        TimerState.prefs(c)
+            .edit()
+            .putBoolean("r_enabled", Boolean.TRUE.equals(call.getBoolean("enabled", false)))
+            .putInt("r_hour", hour)
+            .putInt("r_minute", minute)
+            .commit();
+        ReminderReceiver.schedule(c);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getDailyReminder(PluginCall call) {
+        SharedPreferences p = TimerState.prefs(getContext());
+        JSObject ret = new JSObject();
+        ret.put("enabled", p.getBoolean("r_enabled", false));
+        ret.put("hour", p.getInt("r_hour", 18));
+        ret.put("minute", p.getInt("r_minute", 0));
+        call.resolve(ret);
+    }
+
+    // ---------------------------------------------------------------- focus mode
+
+    @PluginMethod
+    public void setKeepScreenOn(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        getActivity()
+            .runOnUiThread(() -> {
+                if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        call.resolve();
+    }
+}

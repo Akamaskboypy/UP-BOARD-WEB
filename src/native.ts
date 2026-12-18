@@ -1,0 +1,177 @@
+// Bridges to the Android app (Capacitor). Every helper is a no-op on the website.
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { SocialLogin } from '@capgo/capacitor-social-login';
+import type { PomodoroPhase, ThemeMode, TimerMode } from './types';
+
+export const isNativeApp = Capacitor.isNativePlatform();
+
+/** Public website, used for links the app shares (the app itself runs from https://localhost). */
+export const PUBLIC_SITE_ORIGIN = 'https://up-board-web.vercel.app';
+
+export function getShareOrigin(): string {
+  return isNativeApp ? PUBLIC_SITE_ORIGIN : window.location.origin;
+}
+
+// ------------------------------------------------------------------ native plugin
+
+export interface NativeTimerSnapshot {
+  active: boolean;
+  running: boolean;
+  completed: boolean;
+  mode: TimerMode;
+  phase: PomodoroPhase;
+  accumMs: number;
+  startedAtMs: number;
+  targetSec: number;
+}
+
+export type NativeActionName =
+  | 'pause'
+  | 'resume'
+  | 'finish'
+  | 'complete'
+  | 'open_timer'
+  | 'start_focus';
+
+export interface NativeAction {
+  action: NativeActionName;
+  atMs: number;
+  timer?: NativeTimerSnapshot;
+}
+
+export interface NativeTimerUpdate {
+  active: boolean;
+  running: boolean;
+  mode: TimerMode;
+  phase: PomodoroPhase;
+  title: string;
+  accumMs: number;
+  startedAtMs: number;
+  targetSec: number;
+}
+
+export interface WidgetData {
+  date: string;
+  todayMinutes: number;
+  streakDays: number;
+  lastStudyDate: string;
+  readinessPct: number;
+  doneChapters: number;
+  totalChapters: number;
+}
+
+export interface ReminderSettings {
+  enabled: boolean;
+  hour: number;
+  minute: number;
+}
+
+interface StudyAppPlugin {
+  updateTimer(options: NativeTimerUpdate): Promise<void>;
+  getTimerState(): Promise<{ timer: NativeTimerSnapshot; pending: NativeAction[] }>;
+  updateWidget(options: WidgetData): Promise<void>;
+  setDailyReminder(options: ReminderSettings): Promise<void>;
+  getDailyReminder(): Promise<ReminderSettings>;
+  setKeepScreenOn(options: { enabled: boolean }): Promise<void>;
+  checkPermissions(): Promise<{ notifications: PermissionState }>;
+  requestPermissions(): Promise<{ notifications: PermissionState }>;
+  addListener(
+    eventName: 'nativeAction',
+    listener: (action: NativeAction) => void
+  ): Promise<PluginListenerHandle>;
+}
+
+export const StudyApp = registerPlugin<StudyAppPlugin>('StudyApp');
+
+/** Ask once for permission to show the timer notification and reminders (Android 13+). */
+export async function ensureNotificationPermission(): Promise<boolean> {
+  if (!isNativeApp) return false;
+  try {
+    const current = await StudyApp.checkPermissions();
+    if (current.notifications === 'granted') return true;
+    const asked = await StudyApp.requestPermissions();
+    return asked.notifications === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+// ------------------------------------------------------------------ Google sign-in
+
+let socialLoginReady: Promise<void> | null = null;
+
+/** Native Google account picker; returns a Google ID token for Firebase. */
+export async function nativeGoogleIdToken(webClientId: string): Promise<string> {
+  if (!socialLoginReady) {
+    socialLoginReady = SocialLogin.initialize({ google: { webClientId } });
+  }
+  await socialLoginReady;
+  const res = await SocialLogin.login({
+    provider: 'google',
+    options: { scopes: ['email', 'profile'] },
+  });
+  const result = res.result as { idToken?: string | null };
+  if (!result.idToken) throw new Error('Google did not return a sign-in token.');
+  return result.idToken;
+}
+
+export async function nativeGoogleSignOut(): Promise<void> {
+  if (!isNativeApp || !socialLoginReady) return;
+  try {
+    await SocialLogin.logout({ provider: 'google' });
+  } catch {
+    // Already signed out of the Google picker
+  }
+}
+
+// ------------------------------------------------------------------ small native touches
+
+export function hapticTap() {
+  if (isNativeApp) Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+}
+
+export function hapticSuccess() {
+  if (isNativeApp) Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+}
+
+export function applySystemBarsTheme(theme: ThemeMode) {
+  if (!isNativeApp) return;
+  // DARK = light icons for dark backgrounds
+  SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(
+    () => {}
+  );
+}
+
+export async function setFocusSystemUi(focus: boolean) {
+  if (!isNativeApp) return;
+  try {
+    await StudyApp.setKeepScreenOn({ enabled: focus });
+    if (focus) await SystemBars.hide();
+    else await SystemBars.show();
+  } catch {
+    // Ignore: focus mode still works without these
+  }
+}
+
+export function onBackButton(handler: () => void): () => void {
+  if (!isNativeApp) return () => {};
+  const handle = CapApp.addListener('backButton', handler);
+  return () => {
+    handle.then((h) => h.remove()).catch(() => {});
+  };
+}
+
+export function minimizeApp() {
+  if (isNativeApp) CapApp.minimizeApp().catch(() => {});
+}
+
+export function onAppResume(handler: () => void): () => void {
+  if (!isNativeApp) return () => {};
+  const handle = CapApp.addListener('resume', handler);
+  return () => {
+    handle.then((h) => h.remove()).catch(() => {});
+  };
+}

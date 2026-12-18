@@ -37,7 +37,7 @@ export default function ThemeSwitcher({ theme, onChangeTheme }: ThemeSwitcherPro
             {opt.id === 'light' && <Sun className="w-3.5 h-3.5 shrink-0" />}
             {opt.id === 'dark' && <Moon className="w-3.5 h-3.5 shrink-0" />}
             {opt.id === 'pitch' && <Contrast className="w-3.5 h-3.5 shrink-0" />}
-            <span className="hidden sm:inline">{opt.label}</span>
+            <span className="hidden md:inline">{opt.label}</span>
           </button>
         );
       })}

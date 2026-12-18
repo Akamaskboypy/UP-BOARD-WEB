@@ -1,0 +1,45 @@
+# Android tablet app
+
+The Android app wraps this website with [Capacitor](https://capacitorjs.com), so both share one codebase and one Firebase database. App-only extras live in `src/native.ts` (web side) and `android/app/src/main/java/io/github/akamaskboypy/upboard/` (native side):
+
+- **Background timer**: a foreground-service notification keeps the Pomodoro or stopwatch running with the screen off or the app closed, with Pause, Resume and Finish buttons. An exact alarm rings when a Pomodoro ends.
+- **Focus mode**: a full-screen timer that keeps the screen on and hides the system bars. It also works on the website.
+- **Home screen widget**: shows today's study time, your streak, readiness and the live timer, and has a one-tap "Start focus" button.
+- **Daily reminder**: notifies you at a set time, only if you haven't studied yet that day.
+- **Native Google sign-in**, the system share sheet for the parent link, the Back button, haptics and a tablet layout for both rotations.
+
+App id: `io.github.akamaskboypy.upboard`.
+
+## One-time Firebase setup (needed for Google sign-in)
+
+1. Open the Firebase console, project `class-12th-upmsp`, then **Project settings → General → Your apps → Add app → Android**.
+2. Package name: `io.github.akamaskboypy.upboard`.
+3. Add the release key's **SHA-1** fingerprint (run `keytool -list -v -keystore <your .jks>` to show it).
+4. Register the app. You don't need to download `google-services.json`.
+
+Without this step the app works, but Google sign-in fails with a "not set up" message.
+
+## Building the APK
+
+Requirements: Node 24+ (the Capacitor CLI needs it), JDK 21 and the Android SDK (platform 37 and build-tools 37).
+
+```bash
+npm ci
+npm run android:sync      # build the website and copy it into android/
+npm run android:apk       # signed release APK in android/app/build/outputs/apk/release/
+```
+
+### Signing key
+
+Android only installs an update over an existing app when both are signed with the **same key**, and Google sign-in is tied to that key's SHA-1. Keep the key safe and never commit it. Put the key outside the repo and add `android/keystore.properties`, which is gitignored:
+
+```properties
+storeFile=/absolute/path/to/upboard-release.jks
+storePassword=...
+keyAlias=upboard
+keyPassword=...
+```
+
+In CI, set `UPBOARD_KEYSTORE_FILE`, `UPBOARD_KEYSTORE_PASSWORD`, `UPBOARD_KEY_ALIAS` and `UPBOARD_KEY_PASSWORD` instead.
+
+Before each new release, raise `versionCode` and `versionName` in `android/app/build.gradle`.

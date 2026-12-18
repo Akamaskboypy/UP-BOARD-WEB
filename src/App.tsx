@@ -3,6 +3,7 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   signInWithPopup,
+  signInWithCredential,
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut,
@@ -23,11 +24,13 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   LogOut,
+  Maximize2,
   Menu,
   Pause,
   Play,
   RotateCcw,
   Search,
+  Settings,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -55,7 +58,24 @@ import StudyTimerCalendarView, {
 } from './components/StudyTimerCalendarView';
 import ShareWithParentsModal from './components/ShareWithParentsModal';
 import ThemeSwitcher from './components/ThemeSwitcher';
+import FocusModeOverlay from './components/FocusModeOverlay';
+import AppSettingsModal from './components/AppSettingsModal';
 import firebaseConfig from '../firebase-applet-config.json';
+import {
+  applySystemBarsTheme,
+  ensureNotificationPermission,
+  hapticSuccess,
+  hapticTap,
+  isNativeApp,
+  minimizeApp,
+  nativeGoogleIdToken,
+  nativeGoogleSignOut,
+  onAppResume,
+  onBackButton,
+  setFocusSystemUi,
+  StudyApp,
+} from './native';
+import type { NativeAction, NativeTimerSnapshot } from './native';
 
 // Initialize Firebase
 const isDummyConfig = firebaseConfig.apiKey === 'DUMMY_API_KEY';
@@ -375,6 +395,25 @@ function loadInitialTimerState(): PersistedTimerState & {
         ? parsed.lastHeartbeatMs
         : runStartedAtMs || Date.now();
 
+    // Android app: the timer keeps running while the app is closed (native notification + alarm),
+    // so restore it exactly as it was instead of stopping it.
+    if (isNativeApp && !pendingCloseLog) {
+      const restored: PersistedTimerState = {
+        timerMode,
+        pomodoroPhase,
+        presetId,
+        customFocusMins,
+        customBreakMins,
+        timerSubject,
+        timerChapter,
+        isRunning: runStartedAtMs !== null,
+        accumulatedSeconds,
+        runStartedAtMs,
+        lastHeartbeatMs: Date.now(),
+      };
+      return { ...restored, pendingCloseLog: null };
+    }
+
     // Fallback if app/PWA was force-killed without firing beforeunload/pagehide:
     // recover elapsed time only up to lastHeartbeatMs (never count time while app was closed)
     // and ensure the timer starts stopped on reopen.
@@ -465,6 +504,8 @@ export default function App() {
     return localStorage.getItem('upboard_parent_token') || null;
   });
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [focusModeOpen, setFocusModeOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [isUpdatingShareLink, setIsUpdatingShareLink] = useState(false);
 
   // Parent View Loading / Not Found State
@@ -537,6 +578,8 @@ export default function App() {
   const [tickNowMs, setTickNowMs] = useState<number>(() => Date.now());
   const [cloudHydrated, setCloudHydrated] = useState<boolean>(isDummyConfig || isParentView);
   const [timerRecoveryNotice, setTimerRecoveryNotice] = useState<string | null>(null);
+  // Android app: wait until the native timer state is merged in before completing Pomodoros or syncing back
+  const [nativeTimerReady, setNativeTimerReady] = useState<boolean>(!isNativeApp);
   const [pendingCloseLog, setPendingCloseLog] = useState<PendingCloseLog | null>(
     initialTimer?.pendingCloseLog ?? null
   );
@@ -592,6 +635,7 @@ export default function App() {
     }
 
     localStorage.setItem('upboard_theme', theme);
+    applySystemBarsTheme(theme);
     localStorage.setItem('upboard_darkmode', JSON.stringify(theme !== 'light'));
 
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
@@ -691,12 +735,25 @@ export default function App() {
     setIsSigningIn(true);
     setAuthError(null);
     try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      if (isNativeApp) {
+        // Android app: native Google account picker, then hand the token to Firebase
+        const idToken = await nativeGoogleIdToken(firebaseConfig.oAuthClientId);
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+      } else {
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
+      }
     } catch (error: unknown) {
       console.error('Error signing in with Google:', error);
       const errObj = error as { code?: string; message?: string };
-      if (errObj.code === 'auth/popup-closed-by-user') {
+      const msg = (errObj.message || '').toLowerCase();
+      if (isNativeApp && (msg.includes('cancel') || msg.includes('user'))) {
+        setAuthError('Sign-in was cancelled. Please try again.');
+      } else if (isNativeApp && (msg.includes('developer') || msg.includes('10:') || msg.includes('no credential'))) {
+        setAuthError(
+          'Google sign-in is not set up for this app yet: add the app\'s SHA-1 fingerprint in the Firebase console, then try again.'
+        );
+      } else if (errObj.code === 'auth/popup-closed-by-user') {
         setAuthError('Sign-in popup was closed before completing. Please try again.');
       } else {
         setAuthError(errObj.message || 'Failed to sign in. Please try again.');
@@ -1005,7 +1062,8 @@ export default function App() {
   // Save elapsed study time and stop the timer when the app is closed (it will NOT keep running)
   const hasFlushedCloseRef = useRef(false);
   useEffect(() => {
-    if (isParentView) return;
+    // In the Android app the timer keeps running while closed (native notification), so never stop it here
+    if (isParentView || isNativeApp) return;
 
     const handleAppCloseSave = () => {
       if (hasFlushedCloseRef.current) return;
@@ -1126,7 +1184,8 @@ export default function App() {
 
   // Detect automatic Pomodoro countdown completion
   useEffect(() => {
-    if (!isRunning || timerMode !== 'pomodoro' || isParentView) return;
+    if (!isRunning || timerMode !== 'pomodoro' || isParentView || !nativeTimerReady) return;
+    if (isNativeApp && document.visibilityState === 'hidden') return;
     if (totalElapsedSeconds >= targetSeconds && targetSeconds > 0) {
       playCompletionChime();
       setIsRunning(false);
@@ -1156,6 +1215,7 @@ export default function App() {
     timerChapter,
     appendStudyLog,
     isParentView,
+    nativeTimerReady,
   ]);
 
   // Timer Control Handlers
@@ -1193,6 +1253,7 @@ export default function App() {
 
     if (durationToLog >= 1) {
       playCompletionChime();
+      hapticSuccess();
       appendStudyLog({
         date: getLocalDateString(),
         subjectId: timerSubject,
@@ -1218,6 +1279,170 @@ export default function App() {
     setIsRunning(true);
   };
 
+  // ===============================================================
+  // Android app bridge: notification controls, Pomodoro alarm, widget
+  // ===============================================================
+  const nativeActionRef = useRef<(a: NativeAction | { action: 'sync'; atMs: number; timer: NativeTimerSnapshot }) => void>(
+    () => {}
+  );
+  nativeActionRef.current = (a) => {
+    const snap = timerSnapshotRef.current;
+    const t = a.timer;
+
+    const completeFromNative = (timer: NativeTimerSnapshot, atMs: number) => {
+      // Only if the web timer is still in that same Pomodoro phase (it may have completed it already)
+      if (snap.timerMode !== 'pomodoro' || snap.pomodoroPhase !== timer.phase) return;
+      if (!snap.isRunning && snap.accumulatedSeconds < 1) return;
+      setIsRunning(false);
+      setRunStartedAtMs(null);
+      setAccumulatedSeconds(0);
+      if (timer.phase === 'focus') {
+        const focusSecs =
+          timer.targetSec > 0
+            ? timer.targetSec
+            : getPresetDurations(snap.presetId, snap.customFocusMins, snap.customBreakMins).focus;
+        appendStudyLog({
+          date: getLocalDateString(new Date(atMs)),
+          subjectId: snap.timerSubject,
+          ...(snap.timerChapter ? { chapter: snap.timerChapter } : {}),
+          durationSeconds: focusSecs,
+          mode: 'pomodoro',
+          completedAt: new Date(atMs).toISOString(),
+        });
+        setPomodoroPhase('shortBreak');
+      } else {
+        setPomodoroPhase('focus');
+      }
+    };
+
+    switch (a.action) {
+      case 'sync':
+      case 'pause':
+      case 'resume': {
+        if (!t || !t.active) return;
+        if (t.completed) {
+          completeFromNative(t, a.atMs);
+          return;
+        }
+        setAccumulatedSeconds(Math.floor(t.accumMs / 1000));
+        if (t.running && t.startedAtMs > 0) {
+          setTickNowMs(Date.now());
+          setRunStartedAtMs(t.startedAtMs);
+          setIsRunning(true);
+        } else {
+          setRunStartedAtMs(null);
+          setIsRunning(false);
+        }
+        return;
+      }
+      case 'complete':
+        if (t) completeFromNative(t, a.atMs);
+        return;
+      case 'finish': {
+        const secs = t ? Math.floor(t.accumMs / 1000) : 0;
+        const isFocusTime = snap.timerMode === 'stopwatch' || snap.pomodoroPhase === 'focus';
+        setIsRunning(false);
+        setRunStartedAtMs(null);
+        setAccumulatedSeconds(0);
+        if (snap.timerMode === 'pomodoro' && snap.pomodoroPhase !== 'focus') setPomodoroPhase('focus');
+        if (isFocusTime && secs >= 1) {
+          appendStudyLog({
+            date: getLocalDateString(new Date(a.atMs)),
+            subjectId: snap.timerSubject,
+            ...(snap.timerChapter ? { chapter: snap.timerChapter } : {}),
+            durationSeconds: secs,
+            mode: snap.timerMode,
+            completedAt: new Date(a.atMs).toISOString(),
+          });
+          hapticSuccess();
+          setTimerRecoveryNotice(`Saved ${formatDurationHuman(secs)} study session from the notification.`);
+        }
+        return;
+      }
+      case 'open_timer':
+        setWorkspaceView('timer_calendar');
+        setMobileSidebarOpen(false);
+        return;
+      case 'start_focus': {
+        setWorkspaceView('timer_calendar');
+        setMobileSidebarOpen(false);
+        if (snap.isRunning || snap.accumulatedSeconds > 0) return;
+        if (snap.timerMode === 'pomodoro' && snap.pomodoroPhase !== 'focus') setPomodoroPhase('focus');
+        const now = Date.now();
+        setTimerRecoveryNotice(null);
+        setTickNowMs(now);
+        setRunStartedAtMs(now);
+        setIsRunning(true);
+        return;
+      }
+    }
+  };
+
+  // On launch: merge what happened while the app was closed, then listen for notification/widget taps
+  useEffect(() => {
+    if (!isNativeApp || isParentView) return;
+    let cancelled = false;
+    const listener = StudyApp.addListener('nativeAction', (a) => nativeActionRef.current(a));
+    StudyApp.getTimerState()
+      .then(({ timer, pending }) => {
+        if (cancelled) return;
+        let completedHandled = false;
+        for (const a of pending) {
+          if (a.action === 'complete') completedHandled = true;
+          if (a.action === 'pause' || a.action === 'resume') continue; // final state comes from `timer`
+          nativeActionRef.current(a);
+        }
+        if (timer.active && !(timer.completed && completedHandled)) {
+          nativeActionRef.current({ action: 'sync', atMs: Date.now(), timer });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setNativeTimerReady(true);
+      });
+    return () => {
+      cancelled = true;
+      listener.then((h) => h.remove()).catch(() => {});
+    };
+  }, [isParentView]);
+
+  // Mirror the web timer into the native notification + alarm
+  const askedNotificationPermissionRef = useRef(false);
+  useEffect(() => {
+    if (!isNativeApp || isParentView || !nativeTimerReady) return;
+    if (isRunning && !askedNotificationPermissionRef.current) {
+      askedNotificationPermissionRef.current = true;
+      ensureNotificationPermission();
+    }
+    const subj = SUBJECTS.find((x) => x.id === timerSubject);
+    StudyApp.updateTimer({
+      active: isRunning || accumulatedSeconds > 0,
+      running: isRunning,
+      mode: timerMode,
+      phase: pomodoroPhase,
+      title: [subj?.name, timerChapter].filter(Boolean).join(' · '),
+      accumMs: accumulatedSeconds * 1000,
+      startedAtMs: runStartedAtMs ?? 0,
+      targetSec: timerMode === 'pomodoro' ? targetSeconds : 0,
+    }).catch(() => {});
+  }, [
+    isParentView,
+    nativeTimerReady,
+    isRunning,
+    accumulatedSeconds,
+    runStartedAtMs,
+    timerMode,
+    pomodoroPhase,
+    timerSubject,
+    timerChapter,
+    targetSeconds,
+  ]);
+
+  // Re-check a Pomodoro that ended while the app was in the background, as soon as it is visible again
+  useEffect(() => {
+    return onAppResume(() => setTickNowMs(Date.now()));
+  }, []);
+
   // Reset subject-specific filters when changing subject
   const handleSelectSubject = (subjId: SubjectCode) => {
     setWorkspaceView('curriculum');
@@ -1229,6 +1454,7 @@ export default function App() {
 
   const handleToggle = (key: string) => {
     if (isParentView) return;
+    if (!progress[key]) hapticTap();
     const newState = { ...progress, [key]: !progress[key] };
     setProgress(newState);
     saveWorkspaceToCloud(newState, studyLogs);
@@ -1315,6 +1541,42 @@ export default function App() {
 
     return { todayStudySeconds: todaySec, chapterStudySeconds: chapMap };
   }, [studyLogs]);
+
+  // Android home screen widget: today's minutes, streak and readiness
+  useEffect(() => {
+    if (!isNativeApp || isParentView || !cloudHydrated) return;
+    const studiedDays = new Set(studyLogs.filter((l) => l.durationSeconds > 0).map((l) => l.date));
+    const lastStudyDate = [...studiedDays].sort().pop() || '';
+    let streakDays = 0;
+    if (lastStudyDate) {
+      const d = new Date(`${lastStudyDate}T12:00:00`);
+      while (studiedDays.has(getLocalDateString(d))) {
+        streakDays++;
+        d.setDate(d.getDate() - 1);
+      }
+    }
+    StudyApp.updateWidget({
+      date: getLocalDateString(),
+      todayMinutes: Math.round(todayStudySeconds / 60),
+      streakDays,
+      lastStudyDate,
+      readinessPct: globalStats.pct,
+      doneChapters: globalStats.doneCh,
+      totalChapters: globalStats.totalCh,
+    }).catch(() => {});
+  }, [studyLogs, todayStudySeconds, globalStats, cloudHydrated, isParentView]);
+
+  // Android Back button: close the top-most layer first, then go back to the curriculum, then minimize
+  const backHandlerRef = useRef<() => void>(() => {});
+  backHandlerRef.current = () => {
+    if (focusModeOpen) setFocusModeOpen(false);
+    else if (settingsOpen) setSettingsOpen(false);
+    else if (isShareModalOpen) setIsShareModalOpen(false);
+    else if (mobileSidebarOpen) setMobileSidebarOpen(false);
+    else if (workspaceView === 'timer_calendar') setWorkspaceView('curriculum');
+    else minimizeApp();
+  };
+  useEffect(() => onBackButton(() => backHandlerRef.current()), []);
 
   const currentSubject = useMemo(
     () => SUBJECTS.find((s) => s.id === activeTab) || SUBJECTS[0],
@@ -1819,7 +2081,10 @@ export default function App() {
               {!isDummyConfig && user && (
                 <button
                   type="button"
-                  onClick={() => signOut(auth)}
+                  onClick={() => {
+                    nativeGoogleSignOut();
+                    signOut(auth);
+                  }}
                   title="Sign Out"
                   className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
@@ -1875,8 +2140,12 @@ export default function App() {
             </button>
 
             {/* Contextual Breadcrumb */}
+            {/* Short title below lg (the subject strip under the header shows where you are) */}
+            <span className="lg:hidden font-display font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+              {workspaceView === 'timer_calendar' ? 'Timer & calendar' : currentSubject.name}
+            </span>
             {workspaceView === 'timer_calendar' ? (
-              <div className="flex items-center gap-2 text-xs md:text-sm min-w-0">
+              <div className="hidden lg:flex items-center gap-2 text-xs md:text-sm min-w-0">
                 <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">
                   {isParentView ? 'Parent View' : 'Workspace'}
                 </span>
@@ -1891,7 +2160,7 @@ export default function App() {
                 </span>
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-xs md:text-sm min-w-0">
+              <div className="hidden lg:flex items-center gap-2 text-xs md:text-sm min-w-0">
                 <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">
                   {isParentView ? 'Parent View' : 'Curriculum'}
                 </span>
@@ -1949,6 +2218,16 @@ export default function App() {
                   ) : (
                     <Play className="w-3 h-3 fill-current" />
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFocusModeOpen(true)}
+                  aria-label="Open focus mode"
+                  title="Focus mode (full screen)"
+                  className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer shrink-0"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
                 </button>
 
                 {elapsedFocusSeconds >= 1 && (
@@ -2010,10 +2289,56 @@ export default function App() {
               </button>
             )}
 
-            {/* Light / Dark / Pitch Theme Switcher */}
-            <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
+            {/* Light / Dark / Pitch Theme Switcher (in the app it lives in Settings, next to reminders) */}
+            {isNativeApp && !isParentView ? (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Open settings"
+                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            ) : (
+              <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
+            )}
           </div>
         </header>
+
+        {/* Full-screen Focus Mode + App Settings */}
+        {!isParentView && (
+          <>
+            <FocusModeOverlay
+              open={focusModeOpen}
+              onClose={() => setFocusModeOpen(false)}
+              clock={formatClockDigits(displaySeconds)}
+              phaseLabel={
+                timerMode === 'stopwatch'
+                  ? 'Stopwatch'
+                  : pomodoroPhase === 'focus'
+                    ? 'Focus session'
+                    : pomodoroPhase === 'shortBreak'
+                      ? 'Short break'
+                      : 'Long break'
+              }
+              subjectName={timerSubjConfig.name}
+              chapter={timerChapter}
+              accent={timerSubjAccent}
+              isRunning={isRunning}
+              canFinish={elapsedFocusSeconds >= 1}
+              progress={timerMode === 'pomodoro' && targetSeconds > 0 ? totalElapsedSeconds / targetSeconds : null}
+              todayLabel={`Today · ${formatDurationHuman(todayStudySeconds + elapsedFocusSeconds)}`}
+              onStartPause={handleStartPauseTimer}
+              onFinish={handleFinishAndLogSession}
+            />
+            <AppSettingsModal
+              isOpen={settingsOpen}
+              onClose={() => setSettingsOpen(false)}
+              theme={theme}
+              onChangeTheme={setTheme}
+            />
+          </>
+        )}
 
         {/* Share with Parents Popup Modal */}
         {!isParentView && (
@@ -2027,6 +2352,55 @@ export default function App() {
         )}
 
         {/* Main Viewport Container */}
+        {/* Tablet portrait / phone: quick subject switcher (the sidebar is hidden below the lg breakpoint) */}
+        <nav
+          aria-label="Subjects"
+          className="lg:hidden sticky top-14 z-20 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+        >
+          <div className="flex items-center gap-2 px-4 md:px-6 py-2.5 overflow-x-auto [scrollbar-width:none]">
+            {SUBJECTS.map((subj) => {
+              const st = getSubjectProgress(subj.id);
+              const active = workspaceView === 'curriculum' && activeTab === subj.id;
+              const accent = isDark ? subj.darkAccent : subj.lightAccent;
+              return (
+                <button
+                  key={subj.id}
+                  type="button"
+                  onClick={() => handleSelectSubject(subj.id)}
+                  aria-pressed={active}
+                  className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950 border-transparent'
+                      : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
+                  <span>{subj.name}</span>
+                  <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-70' : 'text-slate-400'}`}>
+                    {st.pct}%
+                  </span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceView('timer_calendar');
+                setMobileSidebarOpen(false);
+              }}
+              aria-pressed={workspaceView === 'timer_calendar'}
+              className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${
+                workspaceView === 'timer_calendar'
+                  ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950 border-transparent'
+                  : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <CalendarClock className="w-4 h-4" />
+              <span>{isParentView ? 'Study calendar' : 'Timer & calendar'}</span>
+            </button>
+          </div>
+        </nav>
+
         <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
           {/* Saved-on-Close Session Confirmation Banner */}
           {!isParentView && timerRecoveryNotice && (
