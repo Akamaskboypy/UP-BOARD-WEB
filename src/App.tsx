@@ -36,7 +36,15 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { SUBJECTS, chapterKey, migrateProgress, syllabusUnitCount, unitLabel, unitProgress } from './constants';
+import {
+  SUBJECTS,
+  chapterKey,
+  daysUntil,
+  migrateProgress,
+  syllabusUnitCount,
+  unitLabel,
+  unitProgress,
+} from './constants';
 import {
   PomodoroPhase,
   PomodoroPresetId,
@@ -995,16 +1003,44 @@ export default function App() {
     [saveWorkspaceToCloud, isParentView]
   );
 
+  // The last deleted session, kept for a few seconds so it can be restored with Undo
+  const [deletedLog, setDeletedLog] = useState<{ log: StudySessionLog; index: number } | null>(null);
+
   const handleDeleteStudyLog = useCallback(
     (id: string) => {
       if (isParentView) return;
+      const index = studyLogsRef.current.findIndex((l) => l.id === id);
+      if (index < 0) return;
+      const removed = studyLogsRef.current[index];
       const updated = studyLogsRef.current.filter((l) => l.id !== id);
       studyLogsRef.current = updated;
       setStudyLogs(updated);
       saveWorkspaceToCloud(progressRef.current, updated);
+      setDeletedLog({ log: removed, index });
     },
     [saveWorkspaceToCloud, isParentView]
   );
+
+  const handleUndoDelete = useCallback(() => {
+    if (!deletedLog || isParentView) return;
+    const current = studyLogsRef.current;
+    if (current.some((l) => l.id === deletedLog.log.id)) {
+      setDeletedLog(null);
+      return;
+    }
+    const restored = [...current];
+    restored.splice(Math.min(deletedLog.index, restored.length), 0, deletedLog.log);
+    studyLogsRef.current = restored;
+    setStudyLogs(restored);
+    saveWorkspaceToCloud(progressRef.current, restored);
+    setDeletedLog(null);
+  }, [deletedLog, isParentView, saveWorkspaceToCloud]);
+
+  useEffect(() => {
+    if (!deletedLog) return;
+    const t = window.setTimeout(() => setDeletedLog(null), 10000);
+    return () => window.clearTimeout(t);
+  }, [deletedLog]);
 
   // Keep a synchronous ref of the active timer state so pagehide/beforeunload never lose progress
   const timerSnapshotRef = useRef<Omit<PersistedTimerState, 'lastHeartbeatMs'>>({
@@ -2297,6 +2333,20 @@ export default function App() {
                     <span>{currentSubject.paperType}</span>
                     <span aria-hidden="true">·</span>
                     <span>{syllabusUnitCount(currentSubject.data)} Units</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold" style={{ color: activeAccent }}>
+                      Exam{' '}
+                      {new Date(`${currentSubject.examDate}T12:00:00`).toLocaleDateString([], {
+                        weekday: 'short',
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                      {(() => {
+                        const d = daysUntil(currentSubject.examDate);
+                        return d > 0 ? ` · ${d} ${d === 1 ? 'day' : 'days'} left` : d === 0 ? ' · today' : '';
+                      })()}
+                    </span>
                   </div>
 
                   <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -2511,6 +2561,36 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* "Session deleted · Undo" toast */}
+      {deletedLog && (
+        <div
+          role="status"
+          className="fixed z-40 left-1/2 -translate-x-1/2 bottom-[calc(var(--sab)+5.5rem)] lg:bottom-[calc(var(--sab)+1.5rem)] w-max max-w-[calc(100vw-2rem)]"
+        >
+          <div className="flex items-center gap-3 pl-4 pr-2 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-lg text-sm">
+            <span className="truncate">
+              Deleted {formatDurationHuman(deletedLog.log.durationSeconds)} of{' '}
+              {(SUBJECTS.find((s) => s.id === deletedLog.log.subjectId) || SUBJECTS[0]).name}
+            </span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              className="px-3 py-1.5 rounded-lg font-semibold text-emerald-300 dark:text-emerald-700 hover:bg-white/10 dark:hover:bg-slate-900/10 cursor-pointer shrink-0"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeletedLog(null)}
+              aria-label="Dismiss"
+              className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:bg-white/10 dark:hover:bg-slate-900/10 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
       <nav

@@ -5,13 +5,12 @@ import {
   Flame,
   Maximize2,
   Pause,
-  Pencil,
   Play,
   Sparkles,
   Target,
   Timer,
 } from 'lucide-react';
-import { SUBJECTS, SubjectConfig, chapterKey, unitLabel, unitProgress } from '../constants';
+import { SUBJECTS, SubjectConfig, chapterKey, daysUntil, unitLabel, unitProgress } from '../constants';
 import type { ProgressState, StudySessionLog, SubjectCode } from '../types';
 import { ProgressRing, SubjectLegend, WeekChart, computeStreak } from './charts';
 import { formatDurationHuman, getLocalDateString } from './StudyTimerCalendarView';
@@ -52,7 +51,6 @@ interface HomeDashboardProps {
 }
 
 const GOAL_KEY = 'upboard_daily_goal_min';
-const EXAM_KEY = 'upboard_exam_date';
 const GOAL_OPTIONS = [60, 90, 120, 180, 240, 300, 360, 480];
 
 const card =
@@ -94,15 +92,6 @@ export default function HomeDashboard({
   onStartChapterFocus,
 }: HomeDashboardProps) {
   const [goalMinutes, setGoalMinutes] = useState(() => readNumber(GOAL_KEY, 180));
-  const [examDate, setExamDate] = useState(() => {
-    try {
-      return localStorage.getItem(EXAM_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
-  const [editingExam, setEditingExam] = useState(false);
-  const [examDraft, setExamDraft] = useState(examDate);
 
   const now = new Date();
   const accentOf = (s: SubjectConfig) => (isDark ? s.darkAccent : s.lightAccent);
@@ -110,12 +99,13 @@ export default function HomeDashboard({
   const goalSeconds = goalMinutes * 60;
   const goalLeft = Math.max(0, goalSeconds - todaySeconds);
 
-  const daysToExam = useMemo(() => {
-    if (!examDate) return null;
-    const exam = new Date(`${examDate}T00:00:00`);
-    const today = new Date(`${getLocalDateString()}T00:00:00`);
-    return Math.round((exam.getTime() - today.getTime()) / 86400000);
-  }, [examDate]);
+  // Board exam timetable, earliest first
+  const exams = [...SUBJECTS]
+    .sort((a, b) => (a.examDate < b.examDate ? -1 : 1))
+    .map((subject) => ({ subject, days: daysUntil(subject.examDate) }));
+  const nextExam = exams.find((e) => e.days >= 0) || null;
+  const examDay = (date: string) =>
+    new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 
   // Units worth the most marks that are not finished yet, across every subject
   const nextUp = useMemo(() => {
@@ -212,20 +202,7 @@ export default function HomeDashboard({
     }
   };
 
-  const saveExam = (date: string) => {
-    setExamDate(date);
-    setEditingExam(false);
-    try {
-      if (date) localStorage.setItem(EXAM_KEY, date);
-      else localStorage.removeItem(EXAM_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
   const todayAccent = isDark ? '#34D399' : '#059669';
-  // Parents only see the countdown if it was set on their own device
-  const showExamCard = !readOnly || Boolean(examDate);
 
   return (
     <div className="space-y-5 md:space-y-6">
@@ -290,74 +267,59 @@ export default function HomeDashboard({
           </div>
         </section>
 
-        {showExamCard && (
-        <section className={`${card} p-5 lg:col-span-3 flex flex-col justify-between gap-3`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className={cardTitle}>
-              <CalendarDays className="w-3.5 h-3.5" />
-              Board exams
-            </div>
-            {examDate && !editingExam && !readOnly && (
-              <button
-                type="button"
-                onClick={() => {
-                  setExamDraft(examDate);
-                  setEditingExam(true);
-                }}
-                aria-label="Change exam date"
-                className="p-1.5 -m-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-            )}
+        <section className={`${card} p-5 lg:col-span-4 flex flex-col gap-3`}>
+          <div className={cardTitle}>
+            <CalendarDays className="w-3.5 h-3.5" />
+            Board exams
           </div>
-          {editingExam || (!examDate && !readOnly) ? (
-            <div className="space-y-2">
-              <p className="text-sm text-slate-600 dark:text-slate-300">When is your first board exam?</p>
-              <div className="flex gap-2">
-                <input
-                  type="date"
-                  value={examDraft}
-                  min={getLocalDateString()}
-                  onChange={(e) => setExamDraft(e.target.value)}
-                  className="dark:[color-scheme:dark] min-w-0 flex-1 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900 pitch:bg-black text-sm text-slate-900 dark:text-slate-100"
-                />
-                <button
-                  type="button"
-                  disabled={!examDraft}
-                  onClick={() => saveExam(examDraft)}
-                  className="px-3 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-sm font-medium cursor-pointer disabled:opacity-40 disabled:cursor-default"
-                >
-                  Save
-                </button>
-              </div>
-            </div>
-          ) : daysToExam !== null ? (
+          {nextExam ? (
             <div>
-              <div className="font-display text-4xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {daysToExam > 0 ? daysToExam : daysToExam === 0 ? 'Today' : '—'}
+              <div className="flex items-baseline gap-2">
+                <span className="font-display text-4xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                  {nextExam.days === 0 ? 'Today' : nextExam.days}
+                </span>
+                {nextExam.days > 0 && (
+                  <span className="text-sm text-slate-500 dark:text-slate-400">
+                    {nextExam.days === 1 ? 'day' : 'days'} to {nextExam.subject.name}
+                  </span>
+                )}
               </div>
-              <div className="text-sm text-slate-500 dark:text-slate-400">
-                {daysToExam > 1
-                  ? 'days to go'
-                  : daysToExam === 1
-                  ? 'day to go'
-                  : daysToExam === 0
-                  ? 'All the best!'
-                  : 'Exam date has passed'}
-                {' · '}
-                {new Date(`${examDate}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' })}
-              </div>
+              {nextExam.days === 0 && (
+                <div className="text-sm text-slate-500 dark:text-slate-400">{nextExam.subject.name} · all the best!</div>
+              )}
             </div>
-          ) : null}
+          ) : (
+            <div className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">Board exams finished 🎉</div>
+          )}
+          <ul className="space-y-1.5">
+            {exams.map(({ subject, days }) => {
+              const isNext = nextExam?.subject.id === subject.id;
+              return (
+                <li
+                  key={subject.id}
+                  className={`flex items-center gap-2 text-sm ${
+                    days < 0
+                      ? 'text-slate-400 dark:text-slate-600 line-through'
+                      : isNext
+                      ? 'font-semibold text-slate-900 dark:text-slate-100'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: accentOf(subject) }} />
+                  <span className="flex-1 min-w-0 truncate">{subject.name}</span>
+                  <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400 font-normal">
+                    {examDay(subject.examDate)}
+                  </span>
+                  <span className="shrink-0 w-9 text-right text-xs font-mono tabular-nums">
+                    {days < 0 ? 'done' : `${days}d`}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </section>
-        )}
 
-        <section
-          className={`${card} p-5 flex flex-col justify-between gap-3 ${
-            showExamCard ? 'lg:col-span-4' : 'sm:col-span-2 lg:col-span-7'
-          }`}
-        >
+        <section className={`${card} p-5 lg:col-span-3 flex flex-col justify-between gap-3`}>
           <div className={cardTitle}>
             <Sparkles className="w-3.5 h-3.5" />
             Exam readiness
@@ -568,6 +530,12 @@ export default function HomeDashboard({
                   <div className="font-display font-bold text-slate-900 dark:text-slate-100 truncate">{s.name}</div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     {st.n}/{st.total} chapters · {st.earnedMarks}/{st.totalMarks}M
+                  </div>
+                  <div className="mt-1 text-xs font-medium tabular-nums" style={{ color: accent }}>
+                    {(() => {
+                      const d = daysUntil(s.examDate);
+                      return d > 1 ? `Exam in ${d} days` : d === 1 ? 'Exam tomorrow' : d === 0 ? 'Exam today' : 'Exam done';
+                    })()}
                   </div>
                 </div>
               </button>

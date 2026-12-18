@@ -336,11 +336,14 @@ export interface SubjectConfig {
   id: SubjectCode;
   name: string;
   code: string;
+  /** Short name, used where space is tight. */
   label: string;
   paperType: string;
   lightAccent: string;
   darkAccent: string;
   color: string;
+  /** Board exam date for the 2026-27 session (YYYY-MM-DD). */
+  examDate: string;
   data: SubjectData[];
 }
 
@@ -354,6 +357,7 @@ export const SUBJECTS: SubjectConfig[] = [
     lightAccent: '#2563EB',
     darkAccent: '#60A5FA',
     color: '#2563EB',
+    examDate: '2027-02-17',
     data: PHY_DATA,
   },
   {
@@ -365,6 +369,7 @@ export const SUBJECTS: SubjectConfig[] = [
     lightAccent: '#D97706',
     darkAccent: '#FBBF24',
     color: '#D97706',
+    examDate: '2027-02-15',
     data: CHEM_DATA,
   },
   {
@@ -376,6 +381,7 @@ export const SUBJECTS: SubjectConfig[] = [
     lightAccent: '#7C3AED',
     darkAccent: '#A78BFA',
     color: '#7C3AED',
+    examDate: '2027-02-12',
     data: MATH_DATA,
   },
   {
@@ -387,17 +393,19 @@ export const SUBJECTS: SubjectConfig[] = [
     lightAccent: '#0D9488',
     darkAccent: '#2DD4BF',
     color: '#0D9488',
+    examDate: '2027-02-08',
     data: ENG_DATA,
   },
   {
     id: 'hin',
-    name: 'Hindi',
+    name: 'General Hindi',
     code: 'HIN-105',
     label: 'Hindi',
     paperType: '100 Marks Written Paper',
     lightAccent: '#E11D48',
     darkAccent: '#FB7185',
     color: '#E11D48',
+    examDate: '2027-02-05',
     data: HIN_DATA,
   },
 ];
@@ -460,4 +468,11 @@ export function migrateProgress(state: ProgressState): ProgressState {
     delete next[oldKey];
   });
   return next || state;
+}
+
+/** Whole days from today (local time) until a YYYY-MM-DD date; negative once it has passed. */
+export function daysUntil(date: string, from: Date = new Date()): number {
+  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  const [y, m, d] = date.split('-').map((n) => parseInt(n, 10));
+  return Math.round((new Date(y, m - 1, d).getTime() - start.getTime()) / 86400000);
 }
