@@ -37,7 +37,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { SUBJECTS } from './constants';
+import { SUBJECTS, chapterKey, migrateProgress, syllabusUnitCount, unitLabel, unitProgress } from './constants';
 import {
   PomodoroPhase,
   PomodoroPresetId,
@@ -161,16 +161,9 @@ function buildSharedProgressPayload(
     let sTotalMarks = 0;
 
     subj.data.forEach((unit) => {
-      const unitTotal = unit.chapters.length;
-      let unitDone = 0;
-      unit.chapters.forEach((ch) => {
-        sTotal++;
-        const k = `${subj.id}__${ch.trim().replace(/\s+/g, '_')}`;
-        if (progressState[k]) {
-          sDone++;
-          unitDone++;
-        }
-      });
+      const { done: unitDone, total: unitTotal } = unitProgress(subj.id, unit, progressState);
+      sTotal += unitTotal;
+      sDone += unitDone;
       const m = unit.marks || 0;
       sTotalMarks += m;
       if (unitTotal > 0) {
@@ -482,7 +475,7 @@ export default function App() {
     if (isParentView) return {};
     try {
       const saved = localStorage.getItem('upboard_progress');
-      return saved ? JSON.parse(saved) : {};
+      return saved ? migrateProgress(JSON.parse(saved)) : {};
     } catch {
       return {};
     }
@@ -688,7 +681,7 @@ export default function App() {
       if (savedShared) {
         try {
           const parsed = JSON.parse(savedShared) as SharedProgressDocument;
-          setProgress(parsed.state || {});
+          setProgress(migrateProgress(parsed.state || {}));
           setStudyLogs(Array.isArray(parsed.studyLogs) ? parsed.studyLogs : []);
           setParentLastUpdated(parsed.updatedAt || null);
           setParentViewNotFound(false);
@@ -711,7 +704,7 @@ export default function App() {
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as SharedProgressDocument;
-          setProgress(data.state || {});
+          setProgress(migrateProgress(data.state || {}));
           setStudyLogs(Array.isArray(data.studyLogs) ? data.studyLogs : []);
           setParentLastUpdated(data.updatedAt || null);
           setParentViewNotFound(false);
@@ -793,8 +786,9 @@ export default function App() {
         if (snap.exists()) {
           const data = snap.data();
           if (data.state) {
-            setProgress(data.state);
-            localStorage.setItem('upboard_progress', JSON.stringify(data.state));
+            const migratedState = migrateProgress(data.state);
+            setProgress(migratedState);
+            localStorage.setItem('upboard_progress', JSON.stringify(migratedState));
           }
           if (Array.isArray(data.studyLogs)) {
             setStudyLogs(data.studyLogs);
@@ -1489,16 +1483,9 @@ export default function App() {
       let earnedMarks = 0;
 
       subj.data.forEach((d) => {
-        const unitTotal = d.chapters.length;
-        let unitDone = 0;
-        d.chapters.forEach((ch) => {
-          total++;
-          const k = `${subjId}__${ch.trim().replace(/\s+/g, '_')}`;
-          if (progress[k]) {
-            n++;
-            unitDone++;
-          }
-        });
+        const { done: unitDone, total: unitTotal } = unitProgress(subjId, d, progress);
+        total += unitTotal;
+        n += unitDone;
         const m = d.marks || 0;
         totalMarks += m;
         if (unitTotal > 0) {
@@ -1626,14 +1613,18 @@ export default function App() {
           (inheritedSection && inheritedSection.toLowerCase().includes(q));
 
         const visibleChapters = unitData.chapters.filter((ch) => {
-          const k = `${activeTab}__${ch.trim().replace(/\s+/g, '_')}`;
-          const isCompleted = Boolean(progress[k]);
+          const isCompleted = Boolean(progress[chapterKey(activeTab, ch)]);
 
           if (statusFilter === 'completed' && !isCompleted) return false;
           if (statusFilter === 'pending' && isCompleted) return false;
 
           if (!q) return true;
-          return unitTitleMatch || ch.toLowerCase().includes(q);
+          const detail = unitData.details?.[ch];
+          return (
+            unitTitleMatch ||
+            ch.toLowerCase().includes(q) ||
+            Boolean(detail && detail.toLowerCase().includes(q))
+          );
         });
 
         if (visibleChapters.length === 0) return null;
@@ -1667,7 +1658,7 @@ export default function App() {
     const allKeys: string[] = [];
     currentSubject.data.forEach((d) => {
       d.chapters.forEach((ch) => {
-        allKeys.push(`${activeTab}__${ch.trim().replace(/\s+/g, '_')}`);
+        allKeys.push(chapterKey(activeTab, ch));
       });
     });
     handleBulkToggle(allKeys, false);
@@ -2011,16 +2002,9 @@ export default function App() {
           </div>
           <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
             {currentSubject.data.map((d, idx) => {
-              const unitKeys = d.chapters.map(
-                (ch) => `${activeTab}__${ch.trim().replace(/\s+/g, '_')}`
-              );
-              const doneCount = unitKeys.filter((k) => Boolean(progress[k])).length;
-              const isUnitDone = doneCount === unitKeys.length && unitKeys.length > 0;
-              const shortLabel =
-                d.title ||
-                (d.unit && d.unit.includes(' — ')
-                  ? d.unit.split(' — ').slice(1).join(' — ')
-                  : d.chapters[0] || d.unit || `Unit ${idx + 1}`);
+              const { done: doneCount, total: unitTotal } = unitProgress(activeTab, d, progress);
+              const isUnitDone = doneCount === unitTotal && unitTotal > 0;
+              const shortLabel = unitLabel(d, idx);
 
               return (
                 <button
@@ -2485,7 +2469,7 @@ export default function App() {
                     <span aria-hidden="true">·</span>
                     <span>{currentSubject.paperType}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{currentSubject.data.length} Units</span>
+                    <span>{syllabusUnitCount(currentSubject.data)} Units</span>
                   </div>
 
                   <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">

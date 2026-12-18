@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronRight, Play } from 'lucide-react';
 import { SubjectData, SubjectCode } from '../types';
+import { chapterKey, unitLabel, unitProgress } from '../constants';
 
 export interface SubjectCardProps {
   id?: string;
@@ -46,23 +47,16 @@ export default function SubjectCard({
   onStartChapterFocus,
   readOnly = false,
 }: SubjectCardProps) {
-  const getChapKey = (chapter: string) => `${subj}__${chapter.trim().replace(/\s+/g, '_')}`;
+  const getChapKey = (chapter: string) => chapterKey(subj, chapter);
 
   const allUnitKeys = data.chapters.map(getChapKey);
-  const completedInUnit = allUnitKeys.filter((k) => Boolean(progress[k])).length;
-  const totalInUnit = allUnitKeys.length;
+  const { done: completedInUnit, total: totalInUnit } = unitProgress(subj, data, progress);
   const isAllCompleted = totalInUnit > 0 && completedInUnit === totalInUnit;
   const isPartiallyCompleted = completedInUnit > 0 && !isAllCompleted;
 
   // Extract clean unit label & primary title
   const rawUnitLabel = data.unit ? data.unit.split(' — ')[0] : `Section ${String(unitIndex + 1).padStart(2, '0')}`;
-  const unitSubTitle =
-    data.title ||
-    (data.unit && data.unit.includes(' — ')
-      ? data.unit.split(' — ').slice(1).join(' — ')
-      : data.chapters.length === 1
-      ? data.chapters[0]
-      : data.unit || `Unit ${unitIndex + 1}`);
+  const unitSubTitle = unitLabel(data, unitIndex);
 
   // Build unboxed inline metadata items (Zero-Pill Discipline)
   const metaParts: string[] = [rawUnitLabel];
@@ -117,6 +111,12 @@ export default function SubjectCard({
             >
               {unitSubTitle}
             </h3>
+
+            {data.note && (
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {data.note}
+              </p>
+            )}
           </div>
         </div>
 
@@ -126,7 +126,7 @@ export default function SubjectCard({
             {completedInUnit}/{totalInUnit} done
           </span>
 
-          {!readOnly && (
+          {!readOnly && !data.pickOne && (
             <button
               type="button"
               onClick={() => onBulkToggle(allUnitKeys, !isAllCompleted)}
@@ -156,6 +156,7 @@ export default function SubjectCard({
             const k = getChapKey(ch);
             const isChecked = Boolean(progress[k]);
             const originalIndex = data.chapters.indexOf(ch) + 1;
+            const detail = data.details?.[ch];
             const loggedTimeLabel = formatCompactDuration(chapterStudySeconds[`${subj}::${ch}`] || 0);
 
             if (readOnly) {
@@ -175,14 +176,21 @@ export default function SubjectCard({
                     </span>
 
                     {/* Chapter Name */}
-                    <span
-                      className={`truncate font-normal ${
-                        isChecked
-                          ? 'text-slate-600 dark:text-slate-300'
-                          : 'text-slate-800 dark:text-slate-200'
-                      }`}
-                    >
-                      {ch}
+                    <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                      <span
+                        className={`truncate shrink-0 max-w-full font-normal ${
+                          isChecked
+                            ? 'text-slate-600 dark:text-slate-300'
+                            : 'text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        {ch}
+                      </span>
+                      {detail && (
+                        <span title={detail} className="min-w-0 truncate text-xs text-slate-400 dark:text-slate-500">
+                          {detail}
+                        </span>
+                      )}
                     </span>
                   </div>
 
@@ -248,12 +256,19 @@ export default function SubjectCard({
                   </span>
 
                   {/* Chapter Name */}
-                  <span
-                    className={`truncate font-normal transition-colors ${
-                      isChecked ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    {ch}
+                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span
+                      className={`truncate shrink-0 max-w-full font-normal transition-colors ${
+                        isChecked ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      {ch}
+                    </span>
+                    {detail && (
+                      <span title={detail} className="min-w-0 truncate text-xs text-slate-400 dark:text-slate-500">
+                        {detail}
+                      </span>
+                    )}
                   </span>
                 </div>
 

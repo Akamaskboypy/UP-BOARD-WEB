@@ -1,5 +1,5 @@
 import { ArrowUpRight, CheckCircle2, Layers, Target } from 'lucide-react';
-import { SubjectConfig } from '../constants';
+import { SubjectConfig, unitLabel, unitProgress } from '../constants';
 import { ProgressState } from '../types';
 
 interface AnalyticsInspectorProps {
@@ -15,21 +15,13 @@ export default function AnalyticsInspector({
   accentColor,
   onJumpToUnit,
 }: AnalyticsInspectorProps) {
-  const getChapKey = (chapter: string) => `${subject.id}__${chapter.trim().replace(/\s+/g, '_')}`;
-
   // Compute unit-level statistics
   const unitStats = subject.data.map((d, idx) => {
-    const keys = d.chapters.map(getChapKey);
-    const done = keys.filter((k) => Boolean(progress[k])).length;
-    const total = keys.length;
+    const { done, total } = unitProgress(subject.id, d, progress);
     const marks = d.marks || 0;
     const isComplete = total > 0 && done === total;
     const proportionalMarks = total > 0 ? (done / total) * marks : 0;
-    const label =
-      d.title ||
-      (d.unit && d.unit.includes(' — ')
-        ? d.unit.split(' — ').slice(1).join(' — ')
-        : d.chapters[0] || d.unit || `Unit ${idx + 1}`);
+    const label = unitLabel(d, idx);
     const code = d.unit ? d.unit.split(' — ')[0] : `Sec ${idx + 1}`;
 
     return {
@@ -67,8 +59,9 @@ export default function AnalyticsInspector({
         totalCh: matching.reduce((s, u) => s + u.total, 0),
       });
     });
-  } else if (subject.id === 'phy') {
-    let currentSec = 'Section A';
+  } else if (subject.data[0]?.sec) {
+    // Subjects whose paper is split into sections (Physics A/B, Hindi खण्ड-क/ख)
+    let currentSec = subject.data[0].sec.replace(/\s*\(\d+\s*Marks\)/i, '');
     const secMap = new Map<string, typeof unitStats>();
     unitStats.forEach((u) => {
       if (u.sec) {

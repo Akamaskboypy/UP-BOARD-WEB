@@ -8,6 +8,12 @@ export interface SubjectData {
   title?: string;
   marks?: number;
   branch?: 'Physical' | 'Inorganic' | 'Organic';
+  /** How this part is asked in the board paper, shown under the unit title. */
+  note?: string;
+  /** Short secondary text for a chapter (author, topics), keyed by chapter name. */
+  details?: Record<string, string>;
+  /** Only one of the chapters has to be studied (e.g. the khandkavya set for your district). */
+  pickOne?: boolean;
   chapters: string[];
 }
 
