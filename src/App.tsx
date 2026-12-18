@@ -19,13 +19,12 @@ import {
 } from 'firebase/firestore';
 import {
   BookOpen,
-  CalendarClock,
+  ChartColumn,
+  House,
   Check,
   ChevronsDownUp,
   ChevronsUpDown,
-  LogOut,
   Maximize2,
-  Menu,
   Pause,
   Play,
   RotateCcw,
@@ -52,6 +51,7 @@ import {
 import SubjectCard from './components/SubjectCard';
 import AnalyticsInspector from './components/AnalyticsInspector';
 import StudyTimerCalendarView, {
+  type StudyTimerCalendarViewProps,
   formatClockDigits,
   formatDurationHuman,
   getLocalDateString,
@@ -60,6 +60,8 @@ import ShareWithParentsModal from './components/ShareWithParentsModal';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import FocusModeOverlay from './components/FocusModeOverlay';
 import AppSettingsModal from './components/AppSettingsModal';
+import HomeDashboard from './components/HomeDashboard';
+import StatsOverview from './components/StatsOverview';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   applySystemBarsTheme,
@@ -468,7 +470,7 @@ export default function App() {
 
   const isParentView = Boolean(parentRouteToken);
 
-  const [workspaceView, setWorkspaceView] = useState<'curriculum' | 'timer_calendar'>('curriculum');
+  const [workspaceView, setWorkspaceView] = useState<'home' | 'curriculum' | 'timer' | 'stats'>('home');
   const [activeTab, setActiveTab] = useState<SubjectCode>('phy');
 
   const [progress, setProgress] = useState<ProgressState>(() => {
@@ -541,7 +543,6 @@ export default function App() {
   const [branchFilter, setBranchFilter] = useState<'all' | 'Physical' | 'Inorganic' | 'Organic'>('all');
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>({});
   const [highlightedUnit, setHighlightedUnit] = useState<number | null>(null);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [confirmResetSubject, setConfirmResetSubject] = useState(false);
 
   // Persistent Drift-Free Timer Engine State (restored across reloads & closes)
@@ -1362,12 +1363,10 @@ export default function App() {
         return;
       }
       case 'open_timer':
-        setWorkspaceView('timer_calendar');
-        setMobileSidebarOpen(false);
+        setWorkspaceView('timer');
         return;
       case 'start_focus': {
-        setWorkspaceView('timer_calendar');
-        setMobileSidebarOpen(false);
+        setWorkspaceView('timer');
         if (snap.isRunning || snap.accumulatedSeconds > 0) return;
         if (snap.timerMode === 'pomodoro' && snap.pomodoroPhase !== 'focus') setPomodoroPhase('focus');
         const now = Date.now();
@@ -1451,7 +1450,6 @@ export default function App() {
     setActiveTab(subjId);
     setBranchFilter('all');
     setConfirmResetSubject(false);
-    setMobileSidebarOpen(false);
   };
 
   const handleToggle = (key: string) => {
@@ -1561,14 +1559,18 @@ export default function App() {
     }).catch(() => {});
   }, [studyLogs, todayStudySeconds, globalStats, cloudHydrated, isParentView]);
 
-  // Android Back button: close the top-most layer first, then go back to the curriculum, then minimize
+  // Start each tab and subject at the top of the page
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [workspaceView, activeTab]);
+
+  // Android Back button: close the top-most layer first, then go back to Home, then minimize
   const backHandlerRef = useRef<() => void>(() => {});
   backHandlerRef.current = () => {
     if (focusModeOpen) setFocusModeOpen(false);
     else if (settingsOpen) setSettingsOpen(false);
     else if (isShareModalOpen) setIsShareModalOpen(false);
-    else if (mobileSidebarOpen) setMobileSidebarOpen(false);
-    else if (workspaceView === 'timer_calendar') setWorkspaceView('curriculum');
+    else if (workspaceView !== 'home') setWorkspaceView('home');
     else minimizeApp();
   };
   useEffect(() => onBackButton(() => backHandlerRef.current()), []);
@@ -1665,8 +1667,9 @@ export default function App() {
     setConfirmResetSubject(false);
   };
 
-  const handleJumpToUnit = (unitIdx: number) => {
+  const handleJumpToUnit = (unitIdx: number, subjId: SubjectCode = activeTab) => {
     setWorkspaceView('curriculum');
+    setActiveTab(subjId);
     if (statusFilter !== 'all' || branchFilter !== 'all' || searchQuery !== '') {
       setStatusFilter('all');
       setBranchFilter('all');
@@ -1674,17 +1677,16 @@ export default function App() {
     }
     setCollapsedUnits((prev) => ({
       ...prev,
-      [`${activeTab}-${unitIdx}`]: false,
+      [`${subjId}-${unitIdx}`]: false,
     }));
     setHighlightedUnit(unitIdx);
-    setMobileSidebarOpen(false);
 
     setTimeout(() => {
-      const el = document.getElementById(`unit-card-${activeTab}-${unitIdx}`);
+      const el = document.getElementById(`unit-card-${subjId}-${unitIdx}`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-    }, 60);
+    }, 120);
 
     setTimeout(() => {
       setHighlightedUnit((prev) => (prev === unitIdx ? null : prev));
@@ -1811,378 +1813,195 @@ export default function App() {
     );
   }
 
-  // Sidebar Content (shared between desktop fixed sidebar and mobile drawer)
-  const renderSidebarContent = () => (
-    <div className="flex flex-col h-full justify-between">
-      <div className="p-4 space-y-5 overflow-y-auto">
-        {/* Brand Header */}
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {!isParentView &&
-            (user?.photoURL || user?.providerData?.[0]?.photoURL) &&
-            !avatarImgError ? (
-              <img
-                src={user.photoURL || user.providerData?.[0]?.photoURL || ''}
-                alt={user.displayName || user.email || 'User profile'}
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarImgError(true)}
-                className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 shrink-0"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 flex items-center justify-center font-display font-bold text-xs shrink-0">
-                {!isParentView && (user?.displayName || user?.email) ? (
-                  (user.displayName || user.email || 'U').trim().charAt(0).toUpperCase()
-                ) : (
-                  <BookOpen className="w-4 h-4" />
-                )}
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="font-display font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                UP Board Class 12
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {isParentView ? 'Parent View · Live Progress' : 'Academic Workspace'}
-              </div>
-            </div>
-          </div>
+  // Main navigation: a bottom tab bar on portrait tablets and phones, a side rail in landscape
+  const navTabs: { id: typeof workspaceView; label: string; icon: typeof House }[] = [
+    { id: 'home', label: 'Home', icon: House },
+    { id: 'curriculum', label: 'Subjects', icon: BookOpen },
+    ...(isParentView ? [] : [{ id: 'timer' as const, label: 'Timer', icon: Timer }]),
+    { id: 'stats', label: 'Stats', icon: ChartColumn },
+  ];
+  const sessionActive = !isParentView && (isRunning || elapsedFocusSeconds >= 1);
+  const pageTitle =
+    workspaceView === 'home'
+      ? 'UP Board Class 12'
+      : workspaceView === 'curriculum'
+      ? currentSubject.name
+      : workspaceView === 'timer'
+      ? 'Focus timer'
+      : isParentView
+      ? 'Study calendar'
+      : 'Stats & calendar';
+  const avatarUrl =
+    !isParentView && !avatarImgError ? user?.photoURL || user?.providerData?.[0]?.photoURL || '' : '';
+  const firstName = !isParentView ? (user?.displayName || '').trim().split(/\s+/)[0] || null : null;
 
-          {mobileSidebarOpen && (
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(false)}
-              className="lg:hidden p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+  const renderAvatar = (size: string) =>
+    avatarUrl ? (
+      <img
+        src={avatarUrl}
+        alt={user?.displayName || 'Your profile'}
+        referrerPolicy="no-referrer"
+        onError={() => setAvatarImgError(true)}
+        className={`${size} rounded-full object-cover border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 shrink-0`}
+      />
+    ) : (
+      <div
+        className={`${size} rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 flex items-center justify-center font-display font-bold text-sm shrink-0`}
+      >
+        {firstName ? firstName.charAt(0).toUpperCase() : <BookOpen className="w-4 h-4" />}
+      </div>
+    );
 
-        {/* Dedicated Study Calendar & Time Log Tab */}
-        <div>
-          <div className="px-2 mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            <span>Time & Daily Log</span>
-            <span className="font-mono">Today</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setWorkspaceView('timer_calendar');
-              setMobileSidebarOpen(false);
-            }}
-            className={`w-full px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer flex items-center justify-between gap-2 border ${
-              workspaceView === 'timer_calendar'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-transparent'
-                : 'bg-slate-50/80 dark:bg-slate-900/60 pitch:bg-[#0B0B0E] text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800/90 hover:bg-slate-100 dark:hover:bg-slate-800/80 pitch:hover:bg-zinc-900'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <CalendarClock className="w-4 h-4 shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold truncate">
-                  {isParentView ? 'Study Calendar & Logs' : 'Focus & Study Calendar'}
-                </div>
-                <div
-                  className={`text-[10px] font-mono tabular-nums truncate ${
-                    workspaceView === 'timer_calendar'
-                      ? 'text-slate-300 dark:text-slate-600'
-                      : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {isParentView
-                    ? 'Daily Study Hours & History'
-                    : isRunning
-                    ? `Running · ${formatClockDigits(displaySeconds)}`
-                    : 'Pomodoro · Stopwatch · Log'}
-                </div>
-              </div>
-            </div>
-
+  const renderNavButton = (t: (typeof navTabs)[number]) => {
+    const active = workspaceView === t.id;
+    const Icon = t.icon;
+    return (
+      <button
+        key={t.id}
+        type="button"
+        onClick={() => setWorkspaceView(t.id)}
+        aria-current={active ? 'page' : undefined}
+        className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium cursor-pointer group select-none"
+      >
+        <span
+          className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors ${
+            active
+              ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950'
+              : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900'
+          }`}
+        >
+          <Icon className="w-5 h-5" />
+          {t.id === 'timer' && sessionActive && (
             <span
-              className={`text-xs font-mono tabular-nums font-semibold shrink-0 ${
-                workspaceView === 'timer_calendar'
-                  ? 'text-emerald-300 dark:text-emerald-700'
-                  : 'text-emerald-600 dark:text-emerald-400'
+              className={`absolute top-1 right-3 w-2 h-2 rounded-full ring-2 ring-white dark:ring-[#111827] pitch:ring-black ${
+                isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
               }`}
-            >
-              {formatDurationHuman(todayStudySeconds)}
-            </span>
-          </button>
-        </div>
-
-        {/* Overall Syllabus Readiness Summary */}
-        <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 pitch:bg-[#0B0B0E] border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800/90">
-          <div className="flex items-center justify-between text-xs mb-1">
-            <span className="font-medium text-slate-600 dark:text-slate-300">Overall Readiness</span>
-            <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
-              {globalStats.pct}%
-            </span>
-          </div>
-          <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden mb-2">
-            <div
-              className="h-full bg-slate-900 dark:bg-slate-100 transition-all duration-200 rounded-full"
-              style={{ width: `${globalStats.pct}%` }}
             />
-          </div>
-          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            <span>
-              {globalStats.doneCh}/{globalStats.totalCh} chapters
-            </span>
-            <span>·</span>
-            <span>
-              {globalStats.earnedMarks}/{globalStats.totalMarks}M
-            </span>
-          </div>
-        </div>
+          )}
+        </span>
+        <span className={active ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}>
+          {t.label}
+        </span>
+      </button>
+    );
+  };
 
-        {/* 5 Subjects Navigation */}
-        <div>
-          <div className="px-2 mb-2 flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            <span>Subjects Curriculum</span>
-            <span className="font-mono">Completion</span>
-          </div>
-          <nav className="space-y-1">
-            {SUBJECTS.map((s) => {
-              const st = getSubjectProgress(s.id);
-              const isActive = workspaceView === 'curriculum' && activeTab === s.id;
-              const subjAccent = isDark ? s.darkAccent : s.lightAccent;
-
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => handleSelectSubject(s.id)}
-                  className={`w-full px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer group ${
-                    isActive
-                      ? 'bg-slate-100 dark:bg-slate-800/90 pitch:bg-zinc-900 text-slate-900 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900/60 pitch:hover:bg-zinc-900/70 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-1.5 h-3.5 rounded-sm shrink-0 transition-transform"
-                        style={{
-                          backgroundColor: subjAccent,
-                          opacity: isActive ? 1 : 0.55,
-                        }}
-                      />
-                      <span className="text-xs font-semibold truncate">{s.name}</span>
-                    </div>
-                    <span className="text-xs font-mono tabular-nums font-medium shrink-0">
-                      {st.pct}%
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 pl-3.5">
-                    <div className="flex-1 h-1 bg-slate-200/80 dark:bg-slate-700/60 pitch:bg-zinc-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full transition-all duration-200 rounded-full"
-                        style={{
-                          width: `${st.pct}%`,
-                          backgroundColor: subjAccent,
-                        }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                      {st.n}/{st.total}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Unit Quick-Jump Outline for Active Subject */}
-        <div>
-          <div className="px-2 mb-2 flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            <span>{currentSubject.name} Units</span>
-            <span className="font-mono">Marks</span>
-          </div>
-          <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
-            {currentSubject.data.map((d, idx) => {
-              const { done: doneCount, total: unitTotal } = unitProgress(activeTab, d, progress);
-              const isUnitDone = doneCount === unitTotal && unitTotal > 0;
-              const shortLabel = unitLabel(d, idx);
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleJumpToUnit(idx)}
-                  className="w-full px-2.5 py-1.5 rounded text-left text-xs flex items-center justify-between gap-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 pitch:hover:bg-zinc-900/70 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  <span
-                    className={`truncate ${
-                      isUnitDone ? 'line-through text-slate-400 dark:text-slate-500' : ''
-                    }`}
-                  >
-                    {String(idx + 1).padStart(2, '0')}. {shortLabel}
-                  </span>
-                  {typeof d.marks === 'number' && (
-                    <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                      {d.marks}M
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Footer: Parent View • Read-Only Badge OR Student Account & Cloud Sync */}
-      <div className="p-3.5 border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 bg-slate-50/50 dark:bg-slate-900/40 pitch:bg-[#050507] space-y-1.5">
-        {isParentView ? (
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Parent View • Read-Only</span>
-            </div>
-            {parentLastUpdated && (
-              <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 truncate">
-                Updated{' '}
-                {new Date(parentLastUpdated).toLocaleString([], {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    syncStatus.status === 'syncing' || syncStatus.status === 'connecting'
-                      ? 'bg-amber-500 animate-pulse'
-                      : syncStatus.status === 'synced'
-                      ? 'bg-emerald-500'
-                      : 'bg-red-500'
-                  }`}
-                />
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {syncStatus.text}
-                </span>
-              </div>
-
-              {!isDummyConfig && user && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    nativeGoogleSignOut();
-                    signOut(auth);
-                  }}
-                  title="Sign Out"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              )}
-            </div>
-
-            {!isDummyConfig && user?.email && (
-              <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate font-mono">
-                {user.email}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  );
+  const timerViewProps: StudyTimerCalendarViewProps = {
+    darkMode: isDark,
+    timerMode,
+    onChangeTimerMode: (mode) => {
+      handleResetTimer();
+      setTimerMode(mode);
+    },
+    pomodoroPhase,
+    onChangePomodoroPhase: (phase) => {
+      handleResetTimer();
+      setPomodoroPhase(phase);
+    },
+    presetId,
+    onChangePresetId: (preset) => {
+      handleResetTimer();
+      setPresetId(preset);
+    },
+    customFocusMins,
+    customBreakMins,
+    onChangeCustomTimes: (fMins, bMins) => {
+      handleResetTimer();
+      setCustomFocusMins(fMins);
+      setCustomBreakMins(bMins);
+    },
+    selectedSubject: timerSubject,
+    onChangeSelectedSubject: (subj) => {
+      setTimerSubject(subj);
+      setTimerChapter('');
+    },
+    selectedChapter: timerChapter,
+    onChangeSelectedChapter: setTimerChapter,
+    isRunning,
+    displaySeconds,
+    targetSeconds,
+    elapsedFocusSeconds,
+    onStartPause: handleStartPauseTimer,
+    onResetTimer: handleResetTimer,
+    onFinishAndLog: handleFinishAndLogSession,
+    studyLogs,
+    onAddManualLog: appendStudyLog,
+    onDeleteLog: handleDeleteStudyLog,
+    readOnly: isParentView,
+  };
 
   return (
     <div className="min-h-app flex bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100">
-      {/* Desktop Fixed Sidebar (268px) */}
-      <aside className="hidden lg:block w-[268px] shrink-0 bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-app sticky top-safe">
-        {renderSidebarContent()}
-      </aside>
+      {/* Side navigation rail (tablet landscape and desktop) */}
+      <nav
+        aria-label="Main"
+        className="hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-app sticky top-safe"
+      >
+        <div className="mb-5">{renderAvatar('w-10 h-10')}</div>
+        {navTabs.map(renderNavButton)}
+        <div className="flex-1" />
+        {!isParentView && (
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+            className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer group"
+          >
+            <span className="relative w-14 h-8 rounded-full flex items-center justify-center group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900">
+              <Settings className="w-5 h-5" />
+              {syncStatus.status === 'error' && (
+                <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500" />
+              )}
+            </span>
+            Settings
+          </button>
+        )}
+      </nav>
 
-      {/* Mobile Sidebar Overlay Drawer */}
-      {mobileSidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex pt-safe pb-safe">
-          <div
-            className="fixed inset-0 bg-slate-950/50 pitch:bg-black/80 backdrop-blur-xs"
-            onClick={() => setMobileSidebarOpen(false)}
-          />
-          <aside className="relative w-[280px] max-w-[85vw] bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-full z-10">
-            {renderSidebarContent()}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Multi-Pane Workspace */}
+      {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Contract: Breadcrumb on Left, Actions & Share with Parents + Theme on Right */}
+        {/* Top bar: page title on the left, timer, sharing and settings on the right */}
         <header className="sticky top-safe z-30 h-14 px-4 md:px-6 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(true)}
-              aria-label="Open navigation sidebar"
-              className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            {/* Contextual Breadcrumb */}
-            {/* Short title below lg (the subject strip under the header shows where you are) */}
-            <span className="lg:hidden font-display font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
-              {workspaceView === 'timer_calendar' ? 'Timer & calendar' : currentSubject.name}
-            </span>
-            {workspaceView === 'timer_calendar' ? (
-              <div className="hidden lg:flex items-center gap-2 text-xs md:text-sm min-w-0">
-                <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">
-                  {isParentView ? 'Parent View' : 'Workspace'}
+            <div className="lg:hidden">{renderAvatar('w-8 h-8')}</div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-display font-semibold text-sm md:text-base text-slate-900 dark:text-slate-100 truncate">
+                  {pageTitle}
                 </span>
-                <span
-                  aria-hidden="true"
-                  className="text-slate-300 dark:text-slate-700 pitch:text-zinc-700 hidden sm:inline"
-                >
-                  /
-                </span>
-                <span className="font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {isParentView ? 'Daily Study Calendar & Logs' : 'Focus Timer & Daily Study Calendar'}
-                </span>
+                {workspaceView === 'curriculum' && (
+                  <span className="hidden md:inline font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                    {currentSubject.code}
+                  </span>
+                )}
               </div>
-            ) : (
-              <div className="hidden lg:flex items-center gap-2 text-xs md:text-sm min-w-0">
-                <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">
-                  {isParentView ? 'Parent View' : 'Curriculum'}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="text-slate-300 dark:text-slate-700 pitch:text-zinc-700 hidden sm:inline"
-                >
-                  /
-                </span>
-                <span className="font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {currentSubject.name}
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 pitch:text-zinc-700">
-                  ·
-                </span>
-                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                  {currentSubject.code}
-                </span>
-              </div>
-            )}
+              {isParentView && (
+                <div className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    Parent view · read-only
+                    {parentLastUpdated
+                      ? ` · updated ${new Date(parentLastUpdated).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}`
+                      : ''}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right Workspace Actions + Share with Parents + Theme Toggle */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Persistent Mini Header Timer Control (Hidden in Read-Only Parent View) */}
-            {!isParentView && (
+            {/* Persistent Mini Header Timer Control (Hidden in Read-Only Parent View and on the Timer tab) */}
+            {!isParentView && workspaceView !== 'timer' && (
               <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900/90 pitch:bg-[#0B0B0E] p-1 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setWorkspaceView('timer_calendar')}
+                  onClick={() => setWorkspaceView('timer')}
                   title="Open Focus Timer & Study Calendar"
                   className="px-2 py-0.5 rounded flex items-center gap-1.5 text-xs hover:bg-slate-200/60 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
@@ -2281,18 +2100,18 @@ export default function App() {
               </button>
             )}
 
-            {/* Light / Dark / Pitch Theme Switcher (in the app it lives in Settings, next to reminders) */}
-            {isNativeApp && !isParentView ? (
+            {/* Parents get the theme switcher here; students find it in Settings (the rail has its own button) */}
+            {isParentView ? (
+              <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
+            ) : (
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 aria-label="Open settings"
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
+                className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
               >
                 <Settings className="w-4 h-4" />
               </button>
-            ) : (
-              <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
             )}
           </div>
         </header>
@@ -2328,6 +2147,20 @@ export default function App() {
               onClose={() => setSettingsOpen(false)}
               theme={theme}
               onChangeTheme={setTheme}
+              account={{
+                name: user?.displayName || null,
+                email: isDummyConfig ? null : user?.email || null,
+                syncStatus: syncStatus.status,
+                syncText: syncStatus.text,
+                onSignOut:
+                  !isDummyConfig && user
+                    ? () => {
+                        setSettingsOpen(false);
+                        nativeGoogleSignOut();
+                        signOut(auth);
+                      }
+                    : undefined,
+              }}
             />
           </>
         )}
@@ -2343,57 +2176,42 @@ export default function App() {
           />
         )}
 
-        {/* Main Viewport Container */}
-        {/* Tablet portrait / phone: quick subject switcher (the sidebar is hidden below the lg breakpoint) */}
-        <nav
-          aria-label="Subjects"
-          className="lg:hidden sticky top-safe-14 z-20 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
-        >
-          <div className="flex items-center gap-2 px-4 md:px-6 py-2.5 overflow-x-auto [scrollbar-width:none]">
-            {SUBJECTS.map((subj) => {
-              const st = getSubjectProgress(subj.id);
-              const active = workspaceView === 'curriculum' && activeTab === subj.id;
-              const accent = isDark ? subj.darkAccent : subj.lightAccent;
-              return (
-                <button
-                  key={subj.id}
-                  type="button"
-                  onClick={() => handleSelectSubject(subj.id)}
-                  aria-pressed={active}
-                  className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950 border-transparent'
-                      : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
-                  <span>{subj.name}</span>
-                  <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-70' : 'text-slate-400'}`}>
-                    {st.pct}%
-                  </span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => {
-                setWorkspaceView('timer_calendar');
-                setMobileSidebarOpen(false);
-              }}
-              aria-pressed={workspaceView === 'timer_calendar'}
-              className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${
-                workspaceView === 'timer_calendar'
-                  ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950 border-transparent'
-                  : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              <CalendarClock className="w-4 h-4" />
-              <span>{isParentView ? 'Study calendar' : 'Timer & calendar'}</span>
-            </button>
-          </div>
-        </nav>
+        {/* Subject switcher on the Subjects tab */}
+        {workspaceView === 'curriculum' && (
+          <nav
+            aria-label="Subjects"
+            className="sticky top-safe-14 z-20 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+          >
+            <div className="flex items-center gap-2 px-4 md:px-6 lg:px-8 py-2.5 overflow-x-auto [scrollbar-width:none]">
+              {SUBJECTS.map((subj) => {
+                const st = getSubjectProgress(subj.id);
+                const active = activeTab === subj.id;
+                const accent = isDark ? subj.darkAccent : subj.lightAccent;
+                return (
+                  <button
+                    key={subj.id}
+                    type="button"
+                    onClick={() => handleSelectSubject(subj.id)}
+                    aria-pressed={active}
+                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950 border-transparent'
+                        : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
+                    <span>{subj.name}</span>
+                    <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-70' : 'text-slate-400'}`}>
+                      {st.pct}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
 
-        <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
+        <main className="flex-1 px-4 pt-4 md:px-6 md:pt-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto space-y-6">
           {/* Saved-on-Close Session Confirmation Banner */}
           {!isParentView && timerRecoveryNotice && (
             <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-emerald-300/80 dark:border-emerald-800/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
@@ -2414,50 +2232,59 @@ export default function App() {
             </div>
           )}
 
-          {workspaceView === 'timer_calendar' ? (
-            <StudyTimerCalendarView
-              darkMode={isDark}
-              timerMode={timerMode}
-              onChangeTimerMode={(mode) => {
-                handleResetTimer();
-                setTimerMode(mode);
-              }}
-              pomodoroPhase={pomodoroPhase}
-              onChangePomodoroPhase={(phase) => {
-                handleResetTimer();
-                setPomodoroPhase(phase);
-              }}
-              presetId={presetId}
-              onChangePresetId={(preset) => {
-                handleResetTimer();
-                setPresetId(preset);
-              }}
-              customFocusMins={customFocusMins}
-              customBreakMins={customBreakMins}
-              onChangeCustomTimes={(fMins, bMins) => {
-                handleResetTimer();
-                setCustomFocusMins(fMins);
-                setCustomBreakMins(bMins);
-              }}
-              selectedSubject={timerSubject}
-              onChangeSelectedSubject={(subj) => {
-                setTimerSubject(subj);
-                setTimerChapter('');
-              }}
-              selectedChapter={timerChapter}
-              onChangeSelectedChapter={setTimerChapter}
-              isRunning={isRunning}
-              displaySeconds={displaySeconds}
-              targetSeconds={targetSeconds}
-              elapsedFocusSeconds={elapsedFocusSeconds}
-              onStartPause={handleStartPauseTimer}
-              onResetTimer={handleResetTimer}
-              onFinishAndLog={handleFinishAndLogSession}
-              studyLogs={studyLogs}
-              onAddManualLog={appendStudyLog}
-              onDeleteLog={handleDeleteStudyLog}
+          {workspaceView === 'home' ? (
+            <HomeDashboard
               readOnly={isParentView}
+              isDark={isDark}
+              firstName={firstName}
+              progress={progress}
+              studyLogs={studyLogs}
+              todaySeconds={todayStudySeconds + (isParentView ? 0 : elapsedFocusSeconds)}
+              globalStats={globalStats}
+              getSubjectProgress={getSubjectProgress}
+              session={{
+                active: sessionActive,
+                isRunning,
+                clock: formatClockDigits(displaySeconds),
+                label:
+                  timerMode === 'stopwatch'
+                    ? 'Stopwatch'
+                    : pomodoroPhase === 'focus'
+                    ? 'Focus'
+                    : pomodoroPhase === 'shortBreak'
+                    ? 'Short break'
+                    : 'Long break',
+                subject: timerSubjConfig,
+                chapter: timerChapter,
+              }}
+              onStartPause={handleStartPauseTimer}
+              onOpenFocusMode={() => setFocusModeOpen(true)}
+              onOpenTimer={() => setWorkspaceView('timer')}
+              onOpenStats={() => setWorkspaceView('stats')}
+              onOpenSubject={handleSelectSubject}
+              onJumpToUnit={(subj, idx) => handleJumpToUnit(idx, subj)}
+              onStartChapterFocus={(subj, chapter) => {
+                handleStartChapterFocusFromCard(subj, chapter);
+                setFocusModeOpen(true);
+              }}
             />
+          ) : workspaceView === 'timer' && !isParentView ? (
+            <StudyTimerCalendarView
+              {...timerViewProps}
+              section="timer"
+              onOpenFocusMode={() => setFocusModeOpen(true)}
+            />
+          ) : workspaceView === 'stats' ? (
+            <div className="space-y-6">
+              <StatsOverview
+                isDark={isDark}
+                studyLogs={studyLogs}
+                globalStats={globalStats}
+                getSubjectProgress={getSubjectProgress}
+                onOpenSubject={handleSelectSubject}
+              />
+              <StudyTimerCalendarView {...timerViewProps} section="stats" />
+            </div>
           ) : (
             <>
               {/* Subject Header & Telemetry Summary */}
@@ -2671,7 +2498,7 @@ export default function App() {
                 </div>
 
                 {/* Right Analytics & Exam Inspector Pane */}
-                <div className="xl:col-span-4 xl:sticky xl:top-safe-20">
+                <div className="xl:col-span-4 xl:sticky xl:top-safe-36">
                   <AnalyticsInspector
                     subject={currentSubject}
                     progress={progress}
@@ -2684,6 +2511,19 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
+      <nav
+        aria-label="Main"
+        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-white/95 dark:bg-[#111827]/95 pitch:bg-black/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+      >
+        <div
+          className="grid max-w-xl mx-auto px-2 pt-1.5 pb-1"
+          style={{ gridTemplateColumns: `repeat(${navTabs.length}, minmax(0, 1fr))` }}
+        >
+          {navTabs.map(renderNavButton)}
+        </div>
+      </nav>
     </div>
   );
 }

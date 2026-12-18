@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, LayoutGrid, Settings, X } from 'lucide-react';
+import { Bell, BellOff, LayoutGrid, LogOut, Settings, X } from 'lucide-react';
 import ThemeSwitcher from './ThemeSwitcher';
 import type { ThemeMode } from '../types';
 import { ensureNotificationPermission, isNativeApp, StudyApp } from '../native';
@@ -9,14 +9,21 @@ interface AppSettingsModalProps {
   onClose: () => void;
   theme: ThemeMode;
   onChangeTheme: (next: ThemeMode) => void;
+  account: {
+    name: string | null;
+    email: string | null;
+    syncStatus: 'synced' | 'syncing' | 'connecting' | 'error';
+    syncText: string;
+    onSignOut?: () => void;
+  };
 }
 
 function pad(n: number) {
   return String(n).padStart(2, '0');
 }
 
-/** App settings for the Android app: theme, daily reminder, notification permission, widget help. */
-export default function AppSettingsModal({ isOpen, onClose, theme, onChangeTheme }: AppSettingsModalProps) {
+/** Settings: account and sync, theme, and in the Android app the daily reminder, notifications and widget help. */
+export default function AppSettingsModal({ isOpen, onClose, theme, onChangeTheme, account }: AppSettingsModalProps) {
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminderTime, setReminderTime] = useState('18:00');
   const [notifState, setNotifState] = useState<PermissionState | 'unknown'>('unknown');
@@ -80,6 +87,42 @@ export default function AppSettingsModal({ isOpen, onClose, theme, onChangeTheme
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <section className="space-y-2">
+          <div className={sectionTitle}>Account</div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              {account.name && (
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{account.name}</div>
+              )}
+              {account.email && (
+                <div className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">{account.email}</div>
+              )}
+              <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    account.syncStatus === 'syncing' || account.syncStatus === 'connecting'
+                      ? 'bg-amber-500 animate-pulse'
+                      : account.syncStatus === 'synced'
+                      ? 'bg-emerald-500'
+                      : 'bg-red-500'
+                  }`}
+                />
+                <span className="truncate">{account.syncText}</span>
+              </div>
+            </div>
+            {account.onSignOut && (
+              <button
+                type="button"
+                onClick={account.onSignOut}
+                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign out
+              </button>
+            )}
+          </div>
+        </section>
 
         <section className="space-y-2">
           <div className={sectionTitle}>Theme</div>

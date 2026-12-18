@@ -54,6 +54,19 @@
   --bar-bottom: #000000;
 }
 
+/* Below lg the tab bar sits at the bottom, so the navigation bar strip matches it */
+@media (max-width: 1023.98px) {
+  :root {
+    --bar-bottom: #FFFFFF;
+  }
+  .dark {
+    --bar-bottom: #111827;
+  }
+  .pitch {
+    --bar-bottom: #000000;
+  }
+}
+
 body {
   padding: var(--sat) var(--sar) var(--sab) var(--sal);
 }
@@ -93,6 +106,16 @@ body::after {
 }
 @utility top-safe-20 {
   top: calc(5rem + var(--sat));
+}
+@utility top-safe-36 {
+  top: calc(9rem + var(--sat));
+}
+@utility bottom-safe {
+  bottom: var(--sab);
+}
+@utility inset-x-safe {
+  left: var(--sal);
+  right: var(--sar);
 }
 @utility pt-safe {
   padding-top: var(--sat);
