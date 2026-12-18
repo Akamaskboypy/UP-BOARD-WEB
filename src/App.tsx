@@ -30,7 +30,6 @@ import {
   RotateCcw,
   Search,
   Settings,
-  Share2,
   ShieldAlert,
   ShieldCheck,
   Timer,
@@ -38,9 +37,13 @@ import {
 } from 'lucide-react';
 import {
   SUBJECTS,
+  Stage,
   chapterKey,
   daysUntil,
   migrateProgress,
+  stageOf,
+  stageValue,
+  subjectStages,
   syllabusUnitCount,
   unitLabel,
   unitProgress,
@@ -59,7 +62,7 @@ import {
 } from './types';
 import { DEFAULT_COLOR_THEME, isColorTheme } from './themes';
 import SubjectCard from './components/SubjectCard';
-import AnalyticsInspector from './components/AnalyticsInspector';
+import SubjectSidePanel from './components/SubjectSidePanel';
 import StudyTimerCalendarView, {
   type StudyTimerCalendarViewProps,
   formatClockDigits,
@@ -70,6 +73,7 @@ import ShareWithParentsModal from './components/ShareWithParentsModal';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import FocusModeOverlay from './components/FocusModeOverlay';
 import AppSettingsModal from './components/AppSettingsModal';
+import { BackupData, backupFileName, describeMerge, makeBackupJson, mergeBackup, takeDailySnapshot } from './backup';
 import HomeDashboard from './components/HomeDashboard';
 import StatsOverview from './components/StatsOverview';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -80,6 +84,7 @@ import {
   hapticTap,
   isNativeApp,
   minimizeApp,
+  saveTextFile,
   nativeGoogleIdToken,
   nativeGoogleSignOut,
   onAppResume,
@@ -1517,11 +1522,21 @@ export default function App() {
     saveWorkspaceToCloud(newState, studyLogs);
   };
 
+  // Revision stage of a done chapter: 1 done, 2 revised, 3 practised previous-year questions
+  const handleSetStage = (key: string, stage: Stage) => {
+    if (isParentView) return;
+    if (stage > stageOf(progress[key])) hapticTap();
+    const newState = { ...progress, [key]: stageValue(stage) };
+    setProgress(newState);
+    saveWorkspaceToCloud(newState, studyLogs);
+  };
+
   const handleBulkToggle = (keys: string[], targetState: boolean) => {
     if (isParentView) return;
     const newState = { ...progress };
     keys.forEach((k) => {
-      newState[k] = targetState;
+      // Completing a unit keeps the revision stage of chapters that were already done
+      newState[k] = targetState ? newState[k] || true : false;
     });
     setProgress(newState);
     saveWorkspaceToCloud(newState, studyLogs);
@@ -1616,6 +1631,38 @@ export default function App() {
     }).catch(() => {});
   }, [studyLogs, todayStudySeconds, globalStats, cloudHydrated, isParentView]);
 
+  // Keep a copy of the data as it was at the start of each day (Settings → Backup can restore it).
+  // Checked again whenever the app comes back to the front, in case it stayed open overnight.
+  useEffect(() => {
+    if (isParentView || !cloudHydrated) return;
+    const snap = () => {
+      if (document.visibilityState === 'visible') takeDailySnapshot(progressRef.current, studyLogsRef.current);
+    };
+    snap();
+    document.addEventListener('visibilitychange', snap);
+    return () => document.removeEventListener('visibilitychange', snap);
+  }, [cloudHydrated, isParentView]);
+
+  const handleSaveBackup = useCallback(
+    () => saveTextFile(backupFileName(), makeBackupJson(progressRef.current, studyLogsRef.current)),
+    []
+  );
+
+  /** Merges a backup into the current data and saves it; returns a message to show */
+  const handleRestoreBackup = useCallback(
+    (data: BackupData) => {
+      const result = mergeBackup(progressRef.current, studyLogsRef.current, data);
+      if (result.chaptersAdded > 0 || result.sessionsAdded > 0) {
+        setProgress(result.progress);
+        setStudyLogs(result.studyLogs);
+        saveWorkspaceToCloud(result.progress, result.studyLogs);
+        hapticSuccess();
+      }
+      return describeMerge(result);
+    },
+    [saveWorkspaceToCloud]
+  );
+
   // Start each tab and subject at the top of the page
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -1698,10 +1745,29 @@ export default function App() {
       .filter((item): item is NonNullable<typeof item> => item !== null);
   }, [currentSubject, activeTab, branchFilter, statusFilter, searchQuery, progress]);
 
+  // Units that were already finished when the subject was opened start folded up
+  // (worked out once per visit, so a unit doesn't fold away the moment its last chapter is ticked)
+  const [autoCollapsed, setAutoCollapsed] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const subj = SUBJECTS.find((s) => s.id === activeTab);
+    if (!subj) return;
+    const next: Record<string, boolean> = {};
+    subj.data.forEach((unit, idx) => {
+      const { done, total } = unitProgress(activeTab, unit, progressRef.current);
+      if (total > 0 && done === total) next[`${activeTab}-${idx}`] = true;
+    });
+    setAutoCollapsed(next);
+  }, [activeTab, workspaceView, cloudHydrated]);
+
+  const isUnitCollapsed = (key: string) =>
+    key in collapsedUnits
+      ? collapsedUnits[key]
+      : Boolean(autoCollapsed[key]) && !searchQuery && statusFilter === 'all';
+
+  const currentStages = useMemo(() => subjectStages(currentSubject, progress), [currentSubject, progress]);
+
   // Expand or collapse all units in current subject
-  const areAllCurrentCollapsed = useMemo(() => {
-    return currentSubject.data.every((_, idx) => Boolean(collapsedUnits[`${activeTab}-${idx}`]));
-  }, [currentSubject, activeTab, collapsedUnits]);
+  const areAllCurrentCollapsed = currentSubject.data.every((_, idx) => isUnitCollapsed(`${activeTab}-${idx}`));
 
   const handleToggleAllUnits = () => {
     const nextState = !areAllCurrentCollapsed;
@@ -2145,18 +2211,6 @@ export default function App() {
               </>
             )}
 
-            {/* Share with Parents Button (Next to Theme Switcher) */}
-            {!isParentView && (
-              <button
-                type="button"
-                onClick={handleOpenShareModal}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span className="hidden sm:inline">Share with Parents</span>
-              </button>
-            )}
-
             {/* Parents get the theme switcher here; students find it in Settings (the rail has its own button) */}
             {isParentView ? (
               <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
@@ -2206,6 +2260,11 @@ export default function App() {
               onChangeTheme={setTheme}
               colorTheme={colorTheme}
               onChangeColorTheme={setColorTheme}
+              onOpenShare={() => {
+                setSettingsOpen(false);
+                handleOpenShareModal();
+              }}
+              backup={{ onSave: handleSaveBackup, onRestore: handleRestoreBackup }}
               account={{
                 name: user?.displayName || null,
                 email: isDummyConfig ? null : user?.email || null,
@@ -2347,7 +2406,7 @@ export default function App() {
           ) : (
             <>
               {/* Subject Header & Telemetry Summary */}
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90">
+              <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90">
                 <div>
                   {/* Unboxed Kicker Metadata */}
                   <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mb-1">
@@ -2378,43 +2437,27 @@ export default function App() {
                 </div>
 
                 {/* Right Quick Telemetry Figures */}
-                <div className="flex items-center gap-6 font-mono tabular-nums">
-                  <div>
-                    <div className="text-[11px] font-sans text-slate-500 dark:text-slate-400">
-                      Chapters Completed
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 tabular-nums">
+                  {[
+                    { label: 'Done', value: currentStages.done, of: `/${currentStages.total}` },
+                    { label: 'Marks', value: currentSubjectStats.earnedMarks, of: `/${currentSubjectStats.totalMarks}`, accent: true },
+                    { label: 'Revised', value: currentStages.revised, of: `/${currentStages.total}` },
+                    { label: 'PYQs practised', value: currentStages.practised, of: `/${currentStages.total}` },
+                  ].map((f, i) => (
+                    <div key={f.label} className="flex items-center gap-6">
+                      {i > 0 && <div className="h-8 w-px bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-800" />}
+                      <div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{f.label}</div>
+                        <div
+                          className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100"
+                          style={f.accent ? { color: activeAccent } : undefined}
+                        >
+                          {f.value}
+                          <span className="text-sm font-normal text-slate-400 dark:text-slate-500">{f.of}</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      {currentSubjectStats.n}
-                      <span className="text-sm font-normal text-slate-400 dark:text-slate-500">
-                        /{currentSubjectStats.total}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="h-8 w-px bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-800" />
-
-                  <div>
-                    <div className="text-[11px] font-sans text-slate-500 dark:text-slate-400">
-                      Estimated Marks
-                    </div>
-                    <div className="text-lg font-bold" style={{ color: activeAccent }}>
-                      {currentSubjectStats.earnedMarks}
-                      <span className="text-sm font-normal text-slate-400 dark:text-slate-500">
-                        /{currentSubjectStats.totalMarks}M
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="h-8 w-px bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-800" />
-
-                  <div>
-                    <div className="text-[11px] font-sans text-slate-500 dark:text-slate-400">
-                      Completion
-                    </div>
-                    <div className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      {currentSubjectStats.pct}%
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -2452,7 +2495,7 @@ export default function App() {
                           id: 'pending',
                           label: `Remaining (${currentSubjectStats.total - currentSubjectStats.n})`,
                         },
-                        { id: 'completed', label: `Completed (${currentSubjectStats.n})` },
+                        { id: 'completed', label: `Done (${currentSubjectStats.n})` },
                       ] as const
                     ).map((tab) => (
                       <button
@@ -2538,7 +2581,7 @@ export default function App() {
                   ) : (
                     filteredUnits.map(({ idx, unitData, visibleChapters, inheritedSection }) => {
                       const collapseKey = `${activeTab}-${idx}`;
-                      const isCollapsed = Boolean(collapsedUnits[collapseKey]);
+                      const isCollapsed = isUnitCollapsed(collapseKey);
 
                       return (
                         <SubjectCard
@@ -2550,13 +2593,11 @@ export default function App() {
                           visibleChapters={visibleChapters}
                           progress={progress}
                           onToggle={handleToggle}
+                          onSetStage={handleSetStage}
                           onBulkToggle={handleBulkToggle}
                           isCollapsed={isCollapsed}
                           onToggleCollapse={() =>
-                            setCollapsedUnits((prev) => ({
-                              ...prev,
-                              [collapseKey]: !prev[collapseKey],
-                            }))
+                            setCollapsedUnits((prev) => ({ ...prev, [collapseKey]: !isCollapsed }))
                           }
                           accentColor={activeAccent}
                           isHighlighted={highlightedUnit === idx}
@@ -2570,9 +2611,9 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Right Analytics & Exam Inspector Pane */}
+                {/* Side panel: this subject's exam plan and marks by section */}
                 <div className="xl:col-span-4 xl:sticky xl:top-safe-36">
-                  <AnalyticsInspector
+                  <SubjectSidePanel
                     subject={currentSubject}
                     progress={progress}
                     accentColor={activeAccent}

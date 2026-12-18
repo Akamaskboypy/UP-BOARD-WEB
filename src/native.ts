@@ -2,7 +2,9 @@
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Share } from '@capacitor/share';
 import { SocialLogin } from '@capgo/capacitor-social-login';
 import type { PomodoroPhase, ThemeMode, TimerMode } from './types';
 
@@ -183,4 +185,34 @@ export function onAppResume(handler: () => void): () => void {
   return () => {
     handle.then((h) => h.remove()).catch(() => {});
   };
+}
+
+// ------------------------------------------------------------------ files
+
+/**
+ * Saves a text file. The website downloads it; the app writes it to its cache and opens the share
+ * sheet, so it can go to Drive, Files, WhatsApp and so on. Resolves false if the student closed
+ * the share sheet without picking anything.
+ */
+export async function saveTextFile(name: string, text: string, mime = 'application/json'): Promise<boolean> {
+  if (!isNativeApp) {
+    const url = URL.createObjectURL(new Blob([text], { type: mime }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return true;
+  }
+  const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+  try {
+    await Share.share({ title: name, files: [uri], dialogTitle: 'Save backup' });
+    return true;
+  } catch (e) {
+    // The share sheet rejects with "Share canceled" when it's dismissed
+    if (String((e as Error)?.message || e).toLowerCase().includes('cancel')) return false;
+    throw e;
+  }
 }

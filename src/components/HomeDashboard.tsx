@@ -10,7 +10,8 @@ import {
   Target,
   Timer,
 } from 'lucide-react';
-import { SUBJECTS, SubjectConfig, chapterKey, daysUntil, unitLabel, unitProgress } from '../constants';
+import { SUBJECTS, SubjectConfig, chapterKey, daysUntil, subjectStages, unitLabel, unitProgress } from '../constants';
+import { REVISION_DAYS, examPlans, paceLabel } from '../plan';
 import type { ProgressState, StudySessionLog, SubjectCode } from '../types';
 import { ProgressRing, SubjectLegend, WeekChart, computeStreak } from './charts';
 import { formatDurationHuman, getLocalDateString } from './StudyTimerCalendarView';
@@ -99,13 +100,26 @@ export default function HomeDashboard({
   const goalSeconds = goalMinutes * 60;
   const goalLeft = Math.max(0, goalSeconds - todaySeconds);
 
-  // Board exam timetable, earliest first
-  const exams = [...SUBJECTS]
-    .sort((a, b) => (a.examDate < b.examDate ? -1 : 1))
-    .map((subject) => ({ subject, days: daysUntil(subject.examDate) }));
-  const nextExam = exams.find((e) => e.days >= 0) || null;
+  // Board exam timetable with a finishing plan per subject, earliest exam first
+  const plans = useMemo(() => examPlans(progress), [progress]);
+  const nextExam = plans.find((p) => p.daysLeft >= 0) || null;
   const examDay = (date: string) =>
-    new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const monthDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const totalPerDay = plans.filter((p) => p.daysLeft >= 0).reduce((a, p) => a + p.perDay, 0);
+
+  // Chapters done / revised / practised across every subject
+  const stages = useMemo(
+    () =>
+      SUBJECTS.reduce(
+        (acc, s) => {
+          const st = subjectStages(s, progress);
+          return { done: acc.done + st.done, revised: acc.revised + st.revised, practised: acc.practised + st.practised, total: acc.total + st.total };
+        },
+        { done: 0, revised: 0, practised: 0, total: 0 }
+      ),
+    [progress]
+  );
 
   // Units worth the most marks that are not finished yet, across every subject
   const nextUp = useMemo(() => {
@@ -276,50 +290,64 @@ export default function HomeDashboard({
             <div>
               <div className="flex items-baseline gap-2">
                 <span className="font-display text-4xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                  {nextExam.days === 0 ? 'Today' : nextExam.days}
+                  {nextExam.daysLeft === 0 ? 'Today' : nextExam.daysLeft}
                 </span>
-                {nextExam.days > 0 && (
+                {nextExam.daysLeft > 0 && (
                   <span className="text-sm text-slate-500 dark:text-slate-400">
-                    {nextExam.days === 1 ? 'day' : 'days'} to {nextExam.subject.name}
+                    {nextExam.daysLeft === 1 ? 'day' : 'days'} to {nextExam.subject.name}
                   </span>
                 )}
               </div>
-              {nextExam.days === 0 && (
+              {nextExam.daysLeft === 0 && (
                 <div className="text-sm text-slate-500 dark:text-slate-400">{nextExam.subject.name} · all the best!</div>
               )}
             </div>
           ) : (
             <div className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">Board exams finished 🎉</div>
           )}
-          <ul className="space-y-1.5">
-            {exams.map(({ subject, days }) => {
-              const isNext = nextExam?.subject.id === subject.id;
+          <ul className="space-y-2">
+            {plans.map((p) => {
+              const isNext = nextExam?.subject.id === p.subject.id;
+              const past = p.daysLeft < 0;
+              const planText = past
+                ? 'Exam done'
+                : p.left === 0
+                ? p.toRevise > 0
+                  ? `All chapters done · ${p.toRevise} to revise`
+                  : 'All done and revised'
+                : p.daysToFinish > 0
+                ? `${p.left} left · ${paceLabel(p.perDay)} to finish by ${monthDay(p.finishBy)}`
+                : `${p.left} left · revision week, ${paceLabel(p.perDay)}`;
               return (
-                <li
-                  key={subject.id}
-                  className={`flex items-center gap-2 text-sm ${
-                    days < 0
-                      ? 'text-slate-400 dark:text-slate-600 line-through'
-                      : isNext
-                      ? 'font-semibold text-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: accentOf(subject) }} />
-                  <span className="flex-1 min-w-0 truncate">{subject.name}</span>
-                  <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400 font-normal">
-                    {examDay(subject.examDate)}
-                  </span>
-                  <span className="shrink-0 w-9 text-right text-xs font-mono tabular-nums">
-                    {days < 0 ? 'done' : `${days}d`}
-                  </span>
+                <li key={p.subject.id} className={past ? 'opacity-50' : ''}>
+                  <div
+                    className={`flex items-center gap-2 text-sm ${
+                      isNext ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: accentOf(p.subject) }} />
+                    <span className={`flex-1 min-w-0 truncate ${past ? 'line-through' : ''}`}>{p.subject.name}</span>
+                    <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400 font-normal">
+                      {examDay(p.subject.examDate)}
+                    </span>
+                    <span className="shrink-0 w-9 text-right text-xs font-mono tabular-nums">
+                      {past ? '' : `${p.daysLeft}d`}
+                    </span>
+                  </div>
+                  <div className="pl-4 text-xs text-slate-500 dark:text-slate-400 truncate">{planText}</div>
                 </li>
               );
             })}
           </ul>
+          {nextExam && totalPerDay > 0 && (
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800 pitch:border-zinc-900 pt-2">
+              About {paceLabel(totalPerDay).replace(' a day', '')} chapters a day in all, finishing each subject a week
+              ({REVISION_DAYS} days) before its exam to leave time for revision.
+            </p>
+          )}
         </section>
 
-        <section className={`${card} p-5 lg:col-span-3 flex flex-col justify-between gap-3`}>
+        <section className={`${card} p-5 lg:col-span-3 flex flex-col gap-4`}>
           <div className={cardTitle}>
             <Sparkles className="w-3.5 h-3.5" />
             Exam readiness
@@ -346,8 +374,31 @@ export default function HomeDashboard({
               })}
             </div>
             <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              {globalStats.doneCh} of {globalStats.totalCh} chapters done · {globalStats.pct}%
+              {globalStats.pct}% of all chapters done
             </div>
+          </div>
+          {/* How far the chapters have got: done, revised, previous-year questions practised */}
+          <div className="space-y-2">
+            {[
+              { label: 'Done', value: stages.done },
+              { label: 'Revised', value: stages.revised },
+              { label: 'PYQs practised', value: stages.practised },
+            ].map((r) => (
+              <div key={r.label}>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-600 dark:text-slate-300">{r.label}</span>
+                  <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                    {r.value}/{stages.total}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-blue-500 dark:bg-blue-400"
+                    style={{ width: `${(r.value / Math.max(1, stages.total)) * 100}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       </div>

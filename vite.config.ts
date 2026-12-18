@@ -18,9 +18,9 @@ export default defineConfig(() => {
         manifest: {
           name: 'UP Board Class 12',
           short_name: 'UP Board',
-          description: 'Chapter-wise Study Checklist for UP Board Class 12',
-          theme_color: '#1a1a1a',
-          background_color: '#f0ece4',
+          description: 'Chapter-wise study tracker for UP Board Class 12',
+          theme_color: '#F8FAFC',
+          background_color: '#F8FAFC',
           display: 'standalone',
           icons: [
             {
@@ -51,8 +51,6 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
     },
   };

@@ -430,6 +430,52 @@ export function unitProgress(
   return { done, total: unit.chapters.length };
 }
 
+/** A chapter's stage: 0 not done, 1 done, 2 revised, 3 practised previous-year questions (PYQs). */
+export type Stage = 0 | 1 | 2 | 3;
+
+export function stageOf(value: boolean | number | undefined): Stage {
+  if (value === true) return 1;
+  if (typeof value === 'number' && value >= 1) return Math.min(3, Math.floor(value)) as Stage;
+  return 0;
+}
+
+/** How a stage is stored in the progress map */
+export function stageValue(stage: Stage): boolean | number {
+  return stage === 0 ? false : stage === 1 ? true : stage;
+}
+
+export interface StageCounts {
+  done: number;
+  revised: number;
+  practised: number;
+  total: number;
+}
+
+/** Chapters done / revised / practised in a unit ("pick one" units count once, by their best chapter). */
+export function unitStages(subjectId: string, unit: SubjectData, progress: ProgressState): StageCounts {
+  const stages = unit.chapters.map((ch) => stageOf(progress[chapterKey(subjectId, ch)]));
+  if (unit.pickOne) {
+    const best = stages.length ? Math.max(...stages) : 0;
+    return { done: best >= 1 ? 1 : 0, revised: best >= 2 ? 1 : 0, practised: best >= 3 ? 1 : 0, total: stages.length ? 1 : 0 };
+  }
+  return {
+    done: stages.filter((s) => s >= 1).length,
+    revised: stages.filter((s) => s >= 2).length,
+    practised: stages.filter((s) => s >= 3).length,
+    total: stages.length,
+  };
+}
+
+export function subjectStages(subject: SubjectConfig, progress: ProgressState): StageCounts {
+  return subject.data.reduce<StageCounts>(
+    (acc, unit) => {
+      const u = unitStages(subject.id, unit, progress);
+      return { done: acc.done + u.done, revised: acc.revised + u.revised, practised: acc.practised + u.practised, total: acc.total + u.total };
+    },
+    { done: 0, revised: 0, practised: 0, total: 0 }
+  );
+}
+
 /** Readable unit name: the title, else the part of `unit` after the dash, else the first chapter. */
 export function unitLabel(unit: SubjectData, index: number): string {
   return (

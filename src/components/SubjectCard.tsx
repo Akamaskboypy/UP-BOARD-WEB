@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronRight, Play } from 'lucide-react';
-import { SubjectData, SubjectCode } from '../types';
-import { chapterKey, unitLabel, unitProgress } from '../constants';
+import { ProgressState, SubjectData, SubjectCode } from '../types';
+import { chapterKey, Stage, stageOf, unitLabel, unitProgress } from '../constants';
 
 export interface SubjectCardProps {
   id?: string;
@@ -8,8 +8,10 @@ export interface SubjectCardProps {
   subj: SubjectCode;
   data: SubjectData;
   visibleChapters: string[];
-  progress: { [key: string]: boolean };
+  progress: ProgressState;
   onToggle: (key: string) => void;
+  /** Sets a done chapter's revision stage (1 done, 2 revised, 3 practised PYQs) */
+  onSetStage?: (key: string, stage: Stage) => void;
   onBulkToggle: (keys: string[], targetState: boolean) => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
@@ -37,6 +39,7 @@ export default function SubjectCard({
   visibleChapters,
   progress,
   onToggle,
+  onSetStage,
   onBulkToggle,
   isCollapsed,
   onToggleCollapse,
@@ -52,7 +55,6 @@ export default function SubjectCard({
   const allUnitKeys = data.chapters.map(getChapKey);
   const { done: completedInUnit, total: totalInUnit } = unitProgress(subj, data, progress);
   const isAllCompleted = totalInUnit > 0 && completedInUnit === totalInUnit;
-  const isPartiallyCompleted = completedInUnit > 0 && !isAllCompleted;
 
   // Extract clean unit label & primary title
   const rawUnitLabel = data.unit ? data.unit.split(' — ')[0] : `Section ${String(unitIndex + 1).padStart(2, '0')}`;
@@ -154,67 +156,80 @@ export default function SubjectCard({
         <div className="divide-y divide-slate-100 dark:divide-slate-800/70 pitch:divide-zinc-900">
           {visibleChapters.map((ch) => {
             const k = getChapKey(ch);
-            const isChecked = Boolean(progress[k]);
+            const stage = stageOf(progress[k]);
+            const isChecked = stage > 0;
             const originalIndex = data.chapters.indexOf(ch) + 1;
             const detail = data.details?.[ch];
             const loggedTimeLabel = formatCompactDuration(chapterStudySeconds[`${subj}::${ch}`] || 0);
 
-            if (readOnly) {
-              return (
-                <div
-                  key={k}
-                  className={`flex items-center justify-between gap-4 px-4 min-h-[42px] py-2 text-sm transition-colors duration-150 ${
-                    isChecked
-                      ? 'bg-slate-50/40 dark:bg-slate-900/30 pitch:bg-zinc-950/60 text-slate-500 dark:text-slate-400'
-                      : 'text-slate-800 dark:text-slate-200'
+            const name = (
+              <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                <span
+                  className={`truncate shrink-0 max-w-full font-normal transition-colors ${
+                    isChecked ? 'text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-200'
                   }`}
                 >
+                  {ch}
+                </span>
+                {detail && (
+                  <span title={detail} className="min-w-0 truncate text-xs text-slate-400 dark:text-slate-500">
+                    {detail}
+                  </span>
+                )}
+              </span>
+            );
+            const index = (
+              <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500 w-6 shrink-0">
+                {String(originalIndex).padStart(2, '0')}
+              </span>
+            );
+            const time = loggedTimeLabel && (
+              <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400 hidden sm:inline whitespace-nowrap">
+                {loggedTimeLabel}
+              </span>
+            );
+
+            if (readOnly) {
+              return (
+                <div key={k} className="flex items-center justify-between gap-4 px-4 min-h-[42px] py-2 text-sm">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    {/* Chapter Index */}
-                    <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500 w-6 shrink-0">
-                      {String(originalIndex).padStart(2, '0')}
-                    </span>
-
-                    {/* Chapter Name */}
-                    <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                      <span
-                        className={`truncate shrink-0 max-w-full font-normal ${
-                          isChecked
-                            ? 'text-slate-600 dark:text-slate-300'
-                            : 'text-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        {ch}
-                      </span>
-                      {detail && (
-                        <span title={detail} className="min-w-0 truncate text-xs text-slate-400 dark:text-slate-500">
-                          {detail}
-                        </span>
-                      )}
-                    </span>
+                    {index}
+                    {name}
                   </div>
-
-                  {/* Right-Aligned Unboxed Status & Study Duration */}
-                  <div className="flex items-center gap-3 shrink-0 text-xs font-mono tabular-nums">
-                    {loggedTimeLabel && (
-                      <span className="text-slate-500 dark:text-slate-400 hidden sm:inline">
-                        {loggedTimeLabel} studied
+                  <div className="flex items-center gap-3 shrink-0 text-xs">
+                    {time}
+                    {isChecked && (
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        {stage === 3 ? 'PYQs done' : stage === 2 ? 'Revised' : 'Done'}
                       </span>
                     )}
-                    <span
-                      className={
-                        isChecked
-                          ? 'text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1'
-                          : 'text-slate-400 dark:text-slate-500'
-                      }
-                    >
-                      {isChecked && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-                      <span>{isChecked ? 'Completed' : 'Pending'}</span>
-                    </span>
                   </div>
                 </div>
               );
             }
+
+            const stageChip = (label: string, title: string, on: boolean, next: Stage) => (
+              <button
+                type="button"
+                aria-pressed={on}
+                title={title}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSetStage?.(k, next);
+                }}
+                // The before: layer stretches the tap area to the row's height, so a near miss doesn't untick the chapter
+                className={`relative before:absolute before:-inset-y-3 before:-inset-x-1 px-2 py-0.5 rounded-full border text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  on
+                    ? 'border-transparent text-white dark:text-slate-950'
+                    : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-500'
+                }`}
+                style={on ? { backgroundColor: accentColor } : undefined}
+              >
+                {on && <Check className="w-3 h-3 stroke-[3]" />}
+                {label}
+              </button>
+            );
 
             return (
               <div
@@ -222,64 +237,46 @@ export default function SubjectCard({
                 onClick={() => onToggle(k)}
                 role="checkbox"
                 aria-checked={isChecked}
+                aria-label={ch}
                 tabIndex={0}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === ' ' || e.key === 'Enter') {
                     e.preventDefault();
                     onToggle(k);
                   }
                 }}
-                className={`group flex items-center justify-between gap-4 px-4 min-h-[42px] py-2 text-sm transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:bg-slate-50 dark:focus-visible:bg-slate-800/60 pitch:focus-visible:bg-zinc-900 ${
+                className={`group flex items-center justify-between gap-3 px-4 min-h-[44px] py-1.5 text-sm transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:bg-slate-50 dark:focus-visible:bg-slate-800/60 pitch:focus-visible:bg-zinc-900 ${
                   isChecked
-                    ? 'bg-slate-50/40 dark:bg-slate-900/30 pitch:bg-zinc-950/60 text-slate-400 dark:text-slate-500'
-                    : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/40 pitch:hover:bg-zinc-900/60 text-slate-800 dark:text-slate-200'
+                    ? 'bg-slate-50/40 dark:bg-slate-900/30 pitch:bg-zinc-950/60'
+                    : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/40 pitch:hover:bg-zinc-900/60'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  {/* Custom Accessible Checkbox */}
+                  {/* Checkbox: done / not done */}
                   <span
                     className={`w-4 h-4 rounded flex items-center justify-center border transition-all duration-150 shrink-0 ${
                       isChecked
                         ? 'border-transparent text-white dark:text-slate-950'
                         : 'border-slate-300 dark:border-slate-600 pitch:border-zinc-700 bg-white dark:bg-slate-900 pitch:bg-black group-hover:border-slate-400 dark:group-hover:border-slate-500 pitch:group-hover:border-zinc-500'
                     }`}
-                    style={{
-                      backgroundColor: isChecked ? accentColor : undefined,
-                    }}
+                    style={{ backgroundColor: isChecked ? accentColor : undefined }}
                   >
                     {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
                   </span>
-
-                  {/* Chapter Index */}
-                  <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500 w-6 shrink-0">
-                    {String(originalIndex).padStart(2, '0')}
-                  </span>
-
-                  {/* Chapter Name */}
-                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                    <span
-                      className={`truncate shrink-0 max-w-full font-normal transition-colors ${
-                        isChecked ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-200'
-                      }`}
-                    >
-                      {ch}
-                    </span>
-                    {detail && (
-                      <span title={detail} className="min-w-0 truncate text-xs text-slate-400 dark:text-slate-500">
-                        {detail}
-                      </span>
-                    )}
-                  </span>
+                  {index}
+                  {name}
                 </div>
 
-                {/* Right-Aligned Actions & Unboxed Metadata */}
-                <div className="flex items-center gap-3 shrink-0 text-xs font-mono tabular-nums">
-                  {loggedTimeLabel && (
-                    <span className="text-slate-500 dark:text-slate-400 hidden sm:inline">
-                      {loggedTimeLabel} studied
-                    </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {time}
+                  {/* Revision steps, once the chapter is done */}
+                  {isChecked && onSetStage && (
+                    <>
+                      {stageChip('Revised', 'Mark as revised', stage >= 2, stage >= 2 ? 1 : 2)}
+                      {stageChip('PYQs', 'Practised previous-year questions', stage >= 3, stage >= 3 ? 2 : 3)}
+                    </>
                   )}
-
                   {onStartChapterFocus && (
                     <button
                       type="button"
@@ -288,24 +285,12 @@ export default function SubjectCard({
                         onStartChapterFocus(subj, ch);
                       }}
                       title={`Start focus timer for ${ch}`}
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-800 pitch:bg-zinc-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 pitch:hover:bg-zinc-900 transition-all inline-flex items-center gap-1 text-[11px] font-sans font-medium cursor-pointer whitespace-nowrap shrink-0"
+                      aria-label={`Start focus timer for ${ch}`}
+                      className="p-1.5 rounded-md text-slate-400 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer"
                     >
-                      <Play className="w-2.5 h-2.5 fill-current" />
-                      <span>Focus</span>
+                      <Play className="w-3.5 h-3.5 fill-current" />
                     </button>
                   )}
-
-                  <span
-                    className={
-                      isChecked
-                        ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                        : isPartiallyCompleted
-                        ? 'text-slate-400 dark:text-slate-500'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }
-                  >
-                    {isChecked ? 'Completed' : 'Pending'}
-                  </span>
                 </div>
               </div>
             );

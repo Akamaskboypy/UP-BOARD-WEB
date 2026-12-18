@@ -19,8 +19,12 @@ export interface SubjectData {
 
 export type SubjectCode = 'phy' | 'chem' | 'math' | 'eng' | 'hin';
 
+/**
+ * Chapter progress by key. true (or 1) = done, 2 = revised, 3 = practised previous-year questions;
+ * false or missing = not done. Stages are numbers so older app versions still read them as done.
+ */
 export interface ProgressState {
-  [key: string]: boolean;
+  [key: string]: boolean | number;
 }
 
 export type TimerMode = 'pomodoro' | 'stopwatch';

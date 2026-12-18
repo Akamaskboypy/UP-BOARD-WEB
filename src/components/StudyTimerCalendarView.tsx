@@ -1,11 +1,8 @@
 import { useState, useMemo, useRef } from 'react';
 import {
-  Calendar as CalendarIcon,
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Flame,
   Maximize2,
   Pause,
   Play,
@@ -119,7 +116,6 @@ export default function StudyTimerCalendarView({
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
-  const [calendarViewMode, setCalendarViewMode] = useState<'both' | 'monthly' | 'year'>('both');
 
   // Manual session log drawer state
   const [showManualForm, setShowManualForm] = useState(false);
@@ -190,48 +186,6 @@ export default function StudyTimerCalendarView({
 
     return map;
   }, [studyLogs]);
-
-  // Compute KPI metrics: Today, Streak, Last 7 Days, Total
-  const stats = useMemo(() => {
-    const todayTotal = logsByDate[todayStr]?.totalSeconds || 0;
-    const todaySessions = logsByDate[todayStr]?.sessions.length || 0;
-
-    // Last 7 days total
-    let last7Seconds = 0;
-    const now = new Date();
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const dStr = getLocalDateString(d);
-      last7Seconds += logsByDate[dStr]?.totalSeconds || 0;
-    }
-
-    // Current consecutive daily study streak
-    let streak = 0;
-    const checkDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    if (!logsByDate[getLocalDateString(checkDate)]?.totalSeconds) {
-      checkDate.setDate(checkDate.getDate() - 1);
-    }
-    while (true) {
-      const dStr = getLocalDateString(checkDate);
-      if ((logsByDate[dStr]?.totalSeconds || 0) > 0) {
-        streak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-      } else {
-        break;
-      }
-    }
-
-    const allTimeSeconds = studyLogs.reduce((acc, l) => acc + l.durationSeconds, 0);
-
-    return {
-      todayTotal,
-      todaySessions,
-      last7Seconds,
-      streak,
-      allTimeSeconds,
-      allTimeCount: studyLogs.length,
-    };
-  }, [logsByDate, studyLogs, todayStr]);
 
   // Build Monthly Calendar Cells (Monday-first 7-column grid)
   const monthlyCells = useMemo(() => {
@@ -448,64 +402,6 @@ export default function StudyTimerCalendarView({
 
   return (
     <div className="space-y-6">
-      {/* Top KPI Summary Strip */}
-      {(showStats || !readOnly) && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
-            <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
-              <span>Studied Today</span>
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {formatDurationHuman(stats.todayTotal)}
-            </div>
-            <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-1">
-              {stats.todaySessions} {stats.todaySessions === 1 ? 'session' : 'sessions'} logged today
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
-            <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
-              <span>Daily Streak</span>
-              <Flame className="w-3.5 h-3.5 text-amber-500" />
-            </div>
-            <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {stats.streak} {stats.streak === 1 ? 'day' : 'days'}
-            </div>
-            <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-              Consecutive study days
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
-            <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
-              <span>Last 7 Days</span>
-              <CalendarIcon className="w-3.5 h-3.5 text-slate-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {formatDurationHuman(stats.last7Seconds)}
-            </div>
-            <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-1">
-              Avg {formatDurationHuman(Math.round(stats.last7Seconds / 7))}/day
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
-            <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
-              <span>Cumulative Study</span>
-              <Check className="w-3.5 h-3.5 text-emerald-500" />
-            </div>
-            <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {formatDurationHuman(stats.allTimeSeconds)}
-            </div>
-            <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-1">
-              {stats.allTimeCount} total sessions recorded
-            </div>
-          </div>
-        </div>
-
-      )}
-
       {/* Pomodoro & Stopwatch Focus Console (Hidden in Read-Only Parent View) */}
       {!readOnly && showTimer && (
         <section className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
@@ -626,15 +522,11 @@ export default function StudyTimerCalendarView({
             {/* Left Column: Subject & Chapter Tagging */}
             <div className="lg:col-span-5 space-y-4">
               <div>
-                <div className="text-xs font-mono text-slate-500 dark:text-slate-400 mb-1">
-                  Active Study Target
-                </div>
-                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-                  Link Session to Subject & Chapter
+                <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                  What are you studying?
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Completed focus sessions are automatically logged to your daily calendar under
-                  this subject.
+                  Finished sessions are saved to your calendar.
                 </p>
               </div>
 
@@ -822,48 +714,10 @@ export default function StudyTimerCalendarView({
 
       {showStats && (
         <>
-          {/* Calendar View Controls Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-            <div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-                Daily Study Calendar & Activity Log
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Select any date on the monthly calendar or the year view to inspect logged study
-                sessions and subject distribution.
-              </p>
-            </div>
-
-            <div className="inline-flex p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 pitch:bg-zinc-900 border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 self-start">
-              {(
-                [
-                  { id: 'both', label: 'Both Views' },
-                  { id: 'monthly', label: 'Monthly Grid' },
-                  { id: 'year', label: 'Year View' },
-                ] as const
-              ).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setCalendarViewMode(v.id)}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    calendarViewMode === v.id
-                      ? 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Main Calendar + Daily Breakdown Multi-Pane Grid */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* Left 8 Columns: Monthly Calendar Grid & the study year */}
-            <div className="xl:col-span-8 space-y-6">
-              {/* 1. Monthly Calendar Grid */}
-              {(calendarViewMode === 'both' || calendarViewMode === 'monthly') && (
+            {/* Left 8 Columns: Monthly Calendar Grid */}
+            <div className="xl:col-span-8">
                 <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
                   {/* Calendar Header */}
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
@@ -1007,21 +861,6 @@ export default function StudyTimerCalendarView({
                     })}
                   </div>
                 </div>
-              )}
-
-              {/* 2. The whole study year (April to March) */}
-              {(calendarViewMode === 'both' || calendarViewMode === 'year') && (
-                <YearView
-                  studyLogs={studyLogs}
-                  selectedDate={selectedDate}
-                  isDark={darkMode}
-                  onSelectDate={(dateStr) => {
-                    setSelectedDate(dateStr);
-                    const [y, m] = dateStr.split('-').map(Number);
-                    setCalendarMonth(new Date(y, m - 1, 1));
-                  }}
-                />
-              )}
             </div>
 
             {/* Right 4 Columns: Selected Date Inspector Panel */}
@@ -1193,6 +1032,18 @@ export default function StudyTimerCalendarView({
               </div>
             </aside>
           </div>
+
+          {/* The whole study year (April to March), full width below the calendar and the day log */}
+          <YearView
+            studyLogs={studyLogs}
+            selectedDate={selectedDate}
+            isDark={darkMode}
+            onSelectDate={(dateStr) => {
+              setSelectedDate(dateStr);
+              const [y, m] = dateStr.split('-').map(Number);
+              setCalendarMonth(new Date(y, m - 1, 1));
+            }}
+          />
         </>
       )}
     </div>

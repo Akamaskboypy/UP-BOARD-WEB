@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Bell, BellOff, LayoutGrid, LogOut, Settings, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bell, BellOff, Download, History, LayoutGrid, LogOut, Settings, Share2, Upload, X } from 'lucide-react';
 import ThemeSwitcher from './ThemeSwitcher';
 import ColorThemePicker from './ColorThemePicker';
 import type { ColorTheme, ThemeMode } from '../types';
 import { ensureNotificationPermission, isNativeApp, StudyApp } from '../native';
+import { BackupData, Snapshot, loadSnapshots, localDay, parseBackup } from '../backup';
+import { SUBJECTS, subjectStages } from '../constants';
 
 interface AppSettingsModalProps {
   isOpen: boolean;
@@ -12,6 +14,14 @@ interface AppSettingsModalProps {
   onChangeTheme: (next: ThemeMode) => void;
   colorTheme: ColorTheme;
   onChangeColorTheme: (next: ColorTheme) => void;
+  /** Opens the "Share with parents" dialog */
+  onOpenShare: () => void;
+  backup: {
+    /** Saves a backup file; resolves false if the student cancelled */
+    onSave: () => Promise<boolean>;
+    /** Merges a backup in and returns a message describing what was added */
+    onRestore: (data: BackupData) => string;
+  };
   account: {
     name: string | null;
     email: string | null;
@@ -25,6 +35,24 @@ function pad(n: number) {
   return String(n).padStart(2, '0');
 }
 
+/** "Today, 9:14 AM", "Yesterday", "Mon, Dec 14" */
+function snapshotLabel(s: Snapshot): string {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (s.date === localDay()) {
+    const t = new Date(s.savedAt);
+    return `Today, ${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }
+  if (s.date === localDay(yesterday)) return 'Yesterday';
+  return new Date(`${s.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function snapshotSummary(s: Snapshot): string {
+  const done = SUBJECTS.reduce((n, subj) => n + subjectStages(subj, s.progress).done, 0);
+  const sessions = s.studyLogs.length;
+  return `${done} chapter${done === 1 ? '' : 's'} done · ${sessions} session${sessions === 1 ? '' : 's'}`;
+}
+
 /** Settings: account and sync, theme, and in the Android app the daily reminder, notifications and widget help. */
 export default function AppSettingsModal({
   isOpen,
@@ -33,12 +61,24 @@ export default function AppSettingsModal({
   onChangeTheme,
   colorTheme,
   onChangeColorTheme,
+  onOpenShare,
+  backup,
   account,
 }: AppSettingsModalProps) {
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminderTime, setReminderTime] = useState('18:00');
   const [notifState, setNotifState] = useState<PermissionState | 'unknown'>('unknown');
   const [saved, setSaved] = useState(false);
+  const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
+  const [backupMsg, setBackupMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSnapshots(loadSnapshots());
+    setBackupMsg(null);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !isNativeApp) return;
@@ -71,6 +111,36 @@ export default function AppSettingsModal({
   };
 
   const sectionTitle = 'text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400';
+  const outlineButton =
+    'px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-default';
+
+  const saveBackup = async () => {
+    setBackupBusy(true);
+    setBackupMsg(null);
+    try {
+      const ok = await backup.onSave();
+      if (ok) setBackupMsg({ text: isNativeApp ? 'Backup ready. Keep it somewhere safe, like Drive.' : 'Backup file saved.' });
+    } catch {
+      setBackupMsg({ text: "Couldn't save the backup. Try again.", error: true });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const restoreFromFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBackupMsg(null);
+    if (file.size > 10 * 1024 * 1024) {
+      setBackupMsg({ text: "That file is too big to be a backup from this app.", error: true });
+      return;
+    }
+    try {
+      const data = parseBackup(await file.text());
+      setBackupMsg({ text: backup.onRestore(data) });
+    } catch (e) {
+      setBackupMsg({ text: (e as Error).message || "Couldn't read that file.", error: true });
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -144,6 +214,97 @@ export default function AppSettingsModal({
           <div className="space-y-2">
             <span className="text-sm text-slate-700 dark:text-slate-200">Colour</span>
             <ColorThemePicker value={colorTheme} onChange={onChangeColorTheme} mode={theme} />
+          </div>
+        </section>
+
+        <section className="space-y-2">
+          <div className={sectionTitle}>Parents</div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm text-slate-700 dark:text-slate-200">
+              A read-only link that shows your parents your progress
+            </span>
+            <button
+              type="button"
+              onClick={onOpenShare}
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              Share with parents
+            </button>
+          </div>
+        </section>
+
+        <section className="space-y-2">
+          <div className={sectionTitle}>Backup</div>
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            Save your chapters and study sessions to a file. Restoring only adds back what's missing; it never removes
+            anything you have now.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={saveBackup} disabled={backupBusy} className={outlineButton}>
+              <Download className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              Save backup file
+            </button>
+            <button type="button" onClick={() => fileInputRef.current?.click()} className={outlineButton}>
+              <Upload className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              Restore from file
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              // Android's file picker filters by MIME type and often doesn't label .json files, so allow any file there
+              {...(isNativeApp ? {} : { accept: '.json,application/json' })}
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(e) => {
+                restoreFromFile(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </div>
+          {backupMsg && (
+            <p
+              role="status"
+              className={`text-xs ${
+                backupMsg.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
+              }`}
+            >
+              {backupMsg.text}
+            </p>
+          )}
+
+          <div className="pt-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <History className="w-3.5 h-3.5 text-slate-400" />
+              Daily copies on this {isNativeApp ? 'tablet' : 'device'}
+            </div>
+            {snapshots.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                A copy is kept each day once you've ticked a chapter or logged a session.
+              </p>
+            ) : (
+              <ul className="mt-1 divide-y divide-slate-100 dark:divide-slate-800 pitch:divide-zinc-900">
+                {snapshots.map((snap) => (
+                  <li key={snap.date} className="flex items-center justify-between gap-3 py-1.5">
+                    <div className="min-w-0">
+                      <div className="text-sm text-slate-800 dark:text-slate-200">{snapshotLabel(snap)}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        {snapshotSummary(snap)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBackupMsg({ text: backup.onRestore(snap) })}
+                      aria-label={`Restore the copy from ${snapshotLabel(snap)}`}
+                      className="px-2.5 py-1.5 rounded-md text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer shrink-0"
+                    >
+                      Restore
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
 
