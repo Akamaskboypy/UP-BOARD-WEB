@@ -1097,7 +1097,7 @@ export default function StudyTimerCalendarView({
         </div>
 
         {/* Right 4 Columns: Selected Date Inspector Panel */}
-        <aside className="xl:col-span-4 xl:sticky xl:top-20 space-y-4">
+        <aside className="xl:col-span-4 xl:sticky xl:top-safe-20 space-y-4">
           <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 space-y-4">
             {/* Selected Date Header */}
             <div className="pb-3 border-b border-slate-100 dark:border-slate-800 pitch:border-zinc-900 flex items-start justify-between gap-2">

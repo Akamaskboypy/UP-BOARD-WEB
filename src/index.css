@@ -33,6 +33,74 @@
   --text-secondary: #A1A1AA;
 }
 
+/* ===============================================================
+   Safe areas: the Android app draws edge-to-edge (behind the status and
+   navigation bars). On ordinary browsers these insets are 0.
+   =============================================================== */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --bar-top: #FFFFFF;
+  --bar-bottom: #F8FAFC;
+}
+.dark {
+  --bar-top: #111827;
+  --bar-bottom: #0B0F17;
+}
+.pitch {
+  --bar-top: #000000;
+  --bar-bottom: #000000;
+}
+
+body {
+  padding: var(--sat) var(--sar) var(--sab) var(--sal);
+}
+
+/* Solid strips behind the status bar and navigation bar, so content never scrolls under them */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+body::before {
+  top: 0;
+  height: var(--sat);
+  background: var(--bar-top);
+}
+body::after {
+  bottom: 0;
+  height: var(--sab);
+  background: var(--bar-bottom);
+}
+
+@utility min-h-app {
+  min-height: calc(100dvh - var(--sat) - var(--sab));
+}
+@utility h-app {
+  height: calc(100dvh - var(--sat) - var(--sab));
+}
+@utility top-safe {
+  top: var(--sat);
+}
+@utility top-safe-14 {
+  top: calc(3.5rem + var(--sat));
+}
+@utility top-safe-20 {
+  top: calc(5rem + var(--sat));
+}
+@utility pt-safe {
+  padding-top: var(--sat);
+}
+@utility pb-safe {
+  padding-bottom: var(--sab);
+}
+
 body {
   font-family: var(--font-sans);
   background-color: var(--bg-canvas);

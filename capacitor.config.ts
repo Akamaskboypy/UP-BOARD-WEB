@@ -9,6 +9,10 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   plugins: {
+    SystemBars: {
+      // The page is edge-to-edge (viewport-fit=cover) and pads itself with env(safe-area-inset-*)
+      initialViewportFitValueHint: 'cover',
+    },
     SplashScreen: {
       launchShowDuration: 600,
       backgroundColor: '#0B0F17',

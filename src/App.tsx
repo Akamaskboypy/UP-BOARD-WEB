@@ -747,9 +747,17 @@ export default function App() {
       console.error('Error signing in with Google:', error);
       const errObj = error as { code?: string; message?: string };
       const msg = (errObj.message || '').toLowerCase();
-      if (isNativeApp && (msg.includes('developer') || msg.includes('10:') || msg.includes('no credential'))) {
+      if (
+        isNativeApp &&
+        (msg.includes('developer') ||
+          msg.includes('10:') ||
+          msg.includes('[16]') ||
+          msg.includes('reauth') ||
+          msg.includes('no credential'))
+      ) {
+        // Google does not recognise this app (package name + signing SHA-1 not registered in Firebase)
         setAuthError(
-          'Google sign-in is not set up for this app yet: add the app\'s SHA-1 fingerprint in the Firebase console, then try again.'
+          'Google sign-in is not set up for this app yet. In the Firebase console, add an Android app with package name io.github.akamaskboypy.upboard and this app\'s SHA-1 fingerprint, then try again.'
         );
       } else if (isNativeApp && msg.includes('cancel')) {
         setAuthError('Sign-in was cancelled. Please try again.');
@@ -1695,7 +1703,7 @@ export default function App() {
   // Loading State
   if (!isAuthReady || parentViewLoading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black flex flex-col items-center justify-center gap-3 p-6">
+      <div className="min-h-app bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black flex flex-col items-center justify-center gap-3 p-6">
         <div className="w-6 h-6 border-2 border-slate-300 dark:border-slate-700 pitch:border-zinc-800 border-t-slate-900 dark:border-t-slate-100 rounded-full animate-spin" />
         <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
           {isParentView ? 'Loading shared student progress...' : 'Initializing study workspace...'}
@@ -1707,7 +1715,7 @@ export default function App() {
   // Invalid or Reset Parent Link Screen
   if (isParentView && parentViewNotFound) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
+      <div className="min-h-app bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
         <div className="max-w-md w-full bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8 text-center space-y-4">
           <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-5 h-5" />
@@ -1727,7 +1735,7 @@ export default function App() {
   // Academic SaaS Sign-In Gate (only for Student Workspace when Firebase Auth is active)
   if (!isParentView && !isDummyConfig && !user) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col justify-between p-6 md:p-10">
+      <div className="min-h-app bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col justify-between p-6 md:p-10">
         {/* Top Bar */}
         <header className="flex items-center justify-between gap-4 max-w-6xl w-full mx-auto">
           <div className="flex items-center gap-2.5">
@@ -2106,15 +2114,15 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100">
+    <div className="min-h-app flex bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100">
       {/* Desktop Fixed Sidebar (268px) */}
-      <aside className="hidden lg:block w-[268px] shrink-0 bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-screen sticky top-0">
+      <aside className="hidden lg:block w-[268px] shrink-0 bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-app sticky top-safe">
         {renderSidebarContent()}
       </aside>
 
       {/* Mobile Sidebar Overlay Drawer */}
       {mobileSidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex pt-safe pb-safe">
           <div
             className="fixed inset-0 bg-slate-950/50 pitch:bg-black/80 backdrop-blur-xs"
             onClick={() => setMobileSidebarOpen(false)}
@@ -2128,7 +2136,7 @@ export default function App() {
       {/* Main Multi-Pane Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb on Left, Actions & Share with Parents + Theme on Right */}
-        <header className="sticky top-0 z-30 h-14 px-4 md:px-6 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
+        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -2355,7 +2363,7 @@ export default function App() {
         {/* Tablet portrait / phone: quick subject switcher (the sidebar is hidden below the lg breakpoint) */}
         <nav
           aria-label="Subjects"
-          className="lg:hidden sticky top-14 z-20 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+          className="lg:hidden sticky top-safe-14 z-20 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
         >
           <div className="flex items-center gap-2 px-4 md:px-6 py-2.5 overflow-x-auto [scrollbar-width:none]">
             {SUBJECTS.map((subj) => {
@@ -2679,7 +2687,7 @@ export default function App() {
                 </div>
 
                 {/* Right Analytics & Exam Inspector Pane */}
-                <div className="xl:col-span-4 xl:sticky xl:top-20">
+                <div className="xl:col-span-4 xl:sticky xl:top-safe-20">
                   <AnalyticsInspector
                     subject={currentSubject}
                     progress={progress}

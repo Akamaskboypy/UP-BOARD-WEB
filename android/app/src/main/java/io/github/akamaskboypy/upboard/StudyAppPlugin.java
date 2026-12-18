@@ -181,7 +181,11 @@ public class StudyAppPlugin extends Plugin {
             call.reject("Invalid color");
             return;
         }
-        getActivity().runOnUiThread(() -> getActivity().getWindow().getDecorView().setBackgroundColor(color));
+        getActivity()
+            .runOnUiThread(() -> {
+                getActivity().getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
+                getActivity().getWindow().getDecorView().setBackgroundColor(color);
+            });
         call.resolve();
     }
 
