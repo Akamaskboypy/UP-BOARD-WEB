@@ -4,6 +4,7 @@ The Android app wraps this website with [Capacitor](https://capacitorjs.com), so
 
 - **Home screen and tabs**: the app opens on a Home dashboard (today's study time against your daily goal, streak, board exam countdown, where you left off, the units with the most marks still open, and a week chart). Home, Subjects, Timer and Stats tabs sit at the bottom in portrait and in a side rail in landscape. The website has the same layout.
 - **Colour themes**: Settings → Theme has seven colours (Classic, Ocean, Forest, Sunset, Lavender, Rose, Graphite), each in Light, Dark and Pitch black mode. The status and navigation bar strips follow the theme. The website has them too.
+- **Your study year**: the Stats tab shows the whole session (April to March) as twelve month calendars coloured by how much you studied each day against your daily goal, with the board exam days marked, time per month, days studied, longest streak and goal days. Tap a day to see what you studied.
 - **Background timer**: a foreground-service notification keeps the Pomodoro or stopwatch running with the screen off or the app closed, with Pause, Resume and Finish buttons. An exact alarm rings when a Pomodoro ends.
 - **Focus mode**: a full-screen timer that keeps the screen on and hides the system bars. It also works on the website.
 - **Home screen widget**: shows today's study time, your streak, readiness and the live timer, and has a one-tap "Start focus" button.

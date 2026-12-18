@@ -21,6 +21,7 @@ import {
   SubjectCode,
   TimerMode,
 } from '../types';
+import YearView from './YearView';
 
 export interface StudyTimerCalendarViewProps {
   darkMode: boolean;
@@ -118,7 +119,7 @@ export default function StudyTimerCalendarView({
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
-  const [calendarViewMode, setCalendarViewMode] = useState<'both' | 'monthly' | 'heatmap'>('both');
+  const [calendarViewMode, setCalendarViewMode] = useState<'both' | 'monthly' | 'year'>('both');
 
   // Manual session log drawer state
   const [showManualForm, setShowManualForm] = useState(false);
@@ -301,55 +302,6 @@ export default function StudyTimerCalendarView({
       .reduce((acc, c) => acc + c.totalSeconds, 0);
   }, [monthlyCells]);
 
-  // Build GitHub-Style 28-Week Activity Heatmap (Mon-Sun rows, 28 columns ending this week)
-  const heatmapWeeks = useMemo(() => {
-    const numWeeks = 28;
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const currentWeekday = (today.getDay() + 6) % 7; // Mon=0..Sun=6
-    const endOfThisWeek = new Date(today);
-    endOfThisWeek.setDate(today.getDate() + (6 - currentWeekday));
-
-    const startDate = new Date(endOfThisWeek);
-    startDate.setDate(endOfThisWeek.getDate() - numWeeks * 7 + 1);
-
-    const weeks: {
-      monthLabel?: string;
-      days: {
-        dateStr: string;
-        dateObj: Date;
-        totalSeconds: number;
-        isFuture: boolean;
-      }[];
-    }[] = [];
-
-    let lastMonth = -1;
-    const cursor = new Date(startDate);
-
-    for (let w = 0; w < numWeeks; w++) {
-      const days = [];
-      let monthLabel: string | undefined = undefined;
-
-      for (let d = 0; d < 7; d++) {
-        const dStr = getLocalDateString(cursor);
-        if (d === 0 && cursor.getMonth() !== lastMonth) {
-          monthLabel = cursor.toLocaleDateString('en-US', { month: 'short' });
-          lastMonth = cursor.getMonth();
-        }
-        days.push({
-          dateStr: dStr,
-          dateObj: new Date(cursor),
-          totalSeconds: logsByDate[dStr]?.totalSeconds || 0,
-          isFuture: cursor > today,
-        });
-        cursor.setDate(cursor.getDate() + 1);
-      }
-      weeks.push({ monthLabel, days });
-    }
-
-    return weeks;
-  }, [logsByDate]);
-
   const selectedDayData = logsByDate[selectedDate] || {
     totalSeconds: 0,
     bySubject: { phy: 0, chem: 0, math: 0, eng: 0, hin: 0 },
@@ -378,20 +330,6 @@ export default function StudyTimerCalendarView({
     timerMode === 'pomodoro' && targetSeconds > 0
       ? Math.min(100, Math.max(0, ((targetSeconds - displaySeconds) / targetSeconds) * 100))
       : 100;
-
-  // Intensity class helper for heatmap
-  const getHeatmapCellClass = (seconds: number, isFuture: boolean) => {
-    if (isFuture) return 'bg-transparent border-transparent pointer-events-none';
-    if (seconds <= 0)
-      return 'bg-slate-100 dark:bg-slate-800/80 pitch:bg-zinc-950 border-slate-200/60 dark:border-slate-800 pitch:border-zinc-800/90';
-    if (seconds < 45 * 60)
-      return 'bg-emerald-200 dark:bg-emerald-950/90 pitch:bg-emerald-950 border-emerald-300 dark:border-emerald-800 pitch:border-emerald-800/90';
-    if (seconds < 120 * 60)
-      return 'bg-emerald-400 dark:bg-emerald-700 border-emerald-500 dark:border-emerald-600';
-    if (seconds < 240 * 60)
-      return 'bg-emerald-500 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-400';
-    return 'bg-emerald-700 dark:bg-emerald-400 border-emerald-800 dark:border-emerald-300';
-  };
 
   const manualSubjectName = (SUBJECTS.find((s) => s.id === manualSubject) || SUBJECTS[0]).name;
 
@@ -891,7 +829,7 @@ export default function StudyTimerCalendarView({
                 Daily Study Calendar & Activity Log
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Select any date on the monthly calendar or yearly heatmap to inspect logged study
+                Select any date on the monthly calendar or the year view to inspect logged study
                 sessions and subject distribution.
               </p>
             </div>
@@ -901,7 +839,7 @@ export default function StudyTimerCalendarView({
                 [
                   { id: 'both', label: 'Both Views' },
                   { id: 'monthly', label: 'Monthly Grid' },
-                  { id: 'heatmap', label: 'Yearly Heatmap' },
+                  { id: 'year', label: 'Year View' },
                 ] as const
               ).map((v) => (
                 <button
@@ -922,7 +860,7 @@ export default function StudyTimerCalendarView({
 
           {/* Main Calendar + Daily Breakdown Multi-Pane Grid */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* Left 8 Columns: Monthly Calendar Grid & GitHub-Style Activity Heatmap */}
+            {/* Left 8 Columns: Monthly Calendar Grid & the study year */}
             <div className="xl:col-span-8 space-y-6">
               {/* 1. Monthly Calendar Grid */}
               {(calendarViewMode === 'both' || calendarViewMode === 'monthly') && (
@@ -1071,86 +1009,18 @@ export default function StudyTimerCalendarView({
                 </div>
               )}
 
-              {/* 2. GitHub-Style Yearly / Multi-Month Activity Heatmap */}
-              {(calendarViewMode === 'both' || calendarViewMode === 'heatmap') && (
-                <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 md:p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-display font-bold text-sm text-slate-900 dark:text-slate-100">
-                        Study Consistency Heatmap
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Daily study intensity across the past 28 weeks · Click any square to inspect
-                        that day
-                      </p>
-                    </div>
-
-                    {/* Intensity Legend */}
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 dark:text-slate-500">
-                      <span>Less</span>
-                      <span className="w-3 h-3 rounded-xs bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-950 border border-slate-200/60 dark:border-slate-700 pitch:border-zinc-800/90" />
-                      <span className="w-3 h-3 rounded-xs bg-emerald-200 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-800" />
-                      <span className="w-3 h-3 rounded-xs bg-emerald-400 dark:bg-emerald-700" />
-                      <span className="w-3 h-3 rounded-xs bg-emerald-500 dark:bg-emerald-500" />
-                      <span className="w-3 h-3 rounded-xs bg-emerald-700 dark:bg-emerald-400" />
-                      <span>More (4h+)</span>
-                    </div>
-                  </div>
-
-                  <div className="overflow-x-auto pb-1">
-                    <div className="inline-flex flex-col min-w-full">
-                      {/* Month Labels Row */}
-                      <div className="flex items-center gap-1 pl-8 mb-1.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 h-4">
-                        {heatmapWeeks.map((wk, wIdx) => (
-                          <div key={wIdx} className="w-3.5 shrink-0 relative">
-                            {wk.monthLabel && (
-                              <span className="absolute left-0 top-0 whitespace-nowrap">
-                                {wk.monthLabel}
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Heatmap Grid with Weekday Labels */}
-                      <div className="flex items-start gap-2">
-                        <div className="flex flex-col justify-between h-[106px] text-[10px] font-mono text-slate-400 dark:text-slate-500 pr-1 py-0.5 shrink-0">
-                          <span>Mon</span>
-                          <span>Wed</span>
-                          <span>Fri</span>
-                          <span>Sun</span>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          {heatmapWeeks.map((wk, wIdx) => (
-                            <div key={wIdx} className="flex flex-col gap-1">
-                              {wk.days.map((d) => {
-                                const isSelected = d.dateStr === selectedDate;
-                                return (
-                                  <button
-                                    key={d.dateStr}
-                                    type="button"
-                                    disabled={d.isFuture}
-                                    onClick={() => setSelectedDate(d.dateStr)}
-                                    title={`${d.dateStr}: ${formatDurationHuman(d.totalSeconds)}`}
-                                    className={`w-3.5 h-3.5 rounded-xs border transition-transform cursor-pointer ${getHeatmapCellClass(
-                                      d.totalSeconds,
-                                      d.isFuture
-                                    )} ${
-                                      isSelected
-                                        ? 'ring-2 ring-blue-600 dark:ring-blue-400 scale-110 z-10'
-                                        : 'hover:scale-110'
-                                    }`}
-                                  />
-                                );
-                              })}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              {/* 2. The whole study year (April to March) */}
+              {(calendarViewMode === 'both' || calendarViewMode === 'year') && (
+                <YearView
+                  studyLogs={studyLogs}
+                  selectedDate={selectedDate}
+                  isDark={darkMode}
+                  onSelectDate={(dateStr) => {
+                    setSelectedDate(dateStr);
+                    const [y, m] = dateStr.split('-').map(Number);
+                    setCalendarMonth(new Date(y, m - 1, 1));
+                  }}
+                />
               )}
             </div>
 
