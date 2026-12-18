@@ -3,6 +3,7 @@ package io.github.akamaskboypy.upboard;
 import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.view.WindowManager;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -166,6 +167,22 @@ public class StudyAppPlugin extends Plugin {
         ret.put("hour", p.getInt("r_hour", 18));
         ret.put("minute", p.getInt("r_minute", 0));
         call.resolve(ret);
+    }
+
+    // ---------------------------------------------------------------- theme
+
+    /** Colour of the area behind the status and navigation bars (the app is padded away from them). */
+    @PluginMethod
+    public void setWindowBackground(PluginCall call) {
+        int color;
+        try {
+            color = Color.parseColor(call.getString("color", "#000000"));
+        } catch (IllegalArgumentException e) {
+            call.reject("Invalid color");
+            return;
+        }
+        getActivity().runOnUiThread(() -> getActivity().getWindow().getDecorView().setBackgroundColor(color));
+        call.resolve();
     }
 
     // ---------------------------------------------------------------- focus mode

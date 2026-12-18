@@ -747,12 +747,12 @@ export default function App() {
       console.error('Error signing in with Google:', error);
       const errObj = error as { code?: string; message?: string };
       const msg = (errObj.message || '').toLowerCase();
-      if (isNativeApp && (msg.includes('cancel') || msg.includes('user'))) {
-        setAuthError('Sign-in was cancelled. Please try again.');
-      } else if (isNativeApp && (msg.includes('developer') || msg.includes('10:') || msg.includes('no credential'))) {
+      if (isNativeApp && (msg.includes('developer') || msg.includes('10:') || msg.includes('no credential'))) {
         setAuthError(
           'Google sign-in is not set up for this app yet: add the app\'s SHA-1 fingerprint in the Firebase console, then try again.'
         );
+      } else if (isNativeApp && msg.includes('cancel')) {
+        setAuthError('Sign-in was cancelled. Please try again.');
       } else if (errObj.code === 'auth/popup-closed-by-user') {
         setAuthError('Sign-in popup was closed before completing. Please try again.');
       } else {

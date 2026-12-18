@@ -76,6 +76,7 @@ interface StudyAppPlugin {
   setDailyReminder(options: ReminderSettings): Promise<void>;
   getDailyReminder(): Promise<ReminderSettings>;
   setKeepScreenOn(options: { enabled: boolean }): Promise<void>;
+  setWindowBackground(options: { color: string }): Promise<void>;
   checkPermissions(): Promise<{ notifications: PermissionState }>;
   requestPermissions(): Promise<{ notifications: PermissionState }>;
   addListener(
@@ -109,10 +110,8 @@ export async function nativeGoogleIdToken(webClientId: string): Promise<string> 
     socialLoginReady = SocialLogin.initialize({ google: { webClientId } });
   }
   await socialLoginReady;
-  const res = await SocialLogin.login({
-    provider: 'google',
-    options: { scopes: ['email', 'profile'] },
-  });
+  // No custom scopes: email, profile and openid are the defaults, and custom ones need extra native setup
+  const res = await SocialLogin.login({ provider: 'google', options: {} });
   const result = res.result as { idToken?: string | null };
   if (!result.idToken) throw new Error('Google did not return a sign-in token.');
   return result.idToken;
@@ -137,8 +136,16 @@ export function hapticSuccess() {
   if (isNativeApp) Haptics.notification({ type: NotificationType.Success }).catch(() => {});
 }
 
+const THEME_PAGE_BACKGROUND: Record<ThemeMode, string> = {
+  light: '#F8FAFC',
+  dark: '#0B0F17',
+  pitch: '#000000',
+};
+
 export function applySystemBarsTheme(theme: ThemeMode) {
   if (!isNativeApp) return;
+  // The strips behind the status and navigation bars show the window background: match the theme
+  StudyApp.setWindowBackground({ color: THEME_PAGE_BACKGROUND[theme] }).catch(() => {});
   // DARK = light icons for dark backgrounds
   SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(
     () => {}
