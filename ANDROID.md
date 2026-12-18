@@ -3,6 +3,7 @@
 The Android app wraps this website with [Capacitor](https://capacitorjs.com), so both share one codebase and one Firebase database. App-only extras live in `src/native.ts` (web side) and `android/app/src/main/java/io/github/akamaskboypy/upboard/` (native side):
 
 - **Home screen and tabs**: the app opens on a Home dashboard (today's study time against your daily goal, streak, board exam countdown, where you left off, the units with the most marks still open, and a week chart). Home, Subjects, Timer and Stats tabs sit at the bottom in portrait and in a side rail in landscape. The website has the same layout.
+- **Colour themes**: Settings → Theme has seven colours (Classic, Ocean, Forest, Sunset, Lavender, Rose, Graphite), each in Light, Dark and Pitch black mode. The status and navigation bar strips follow the theme. The website has them too.
 - **Background timer**: a foreground-service notification keeps the Pomodoro or stopwatch running with the screen off or the app closed, with Pause, Resume and Finish buttons. An exact alarm rings when a Pomodoro ends.
 - **Focus mode**: a full-screen timer that keeps the screen on and hides the system bars. It also works on the website.
 - **Home screen widget**: shows today's study time, your streak, readiness and the live timer, and has a one-tap "Start focus" button.

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./themes.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant pitch (&:is(.pitch, .pitch *));
@@ -10,27 +11,43 @@
 }
 
 :root {
-  --bg-canvas: #F8FAFC;
+  --bg-canvas: var(--t-canvas);
   --bg-surface: #FFFFFF;
-  --border-subtle: #E2E8F0;
-  --text-primary: #0F172A;
-  --text-secondary: #64748B;
+  --bg-chrome: #FFFFFF;
+  --bg-inset: var(--color-slate-50);
+  --focus-bg: var(--t-focus);
+  --text-primary: var(--color-slate-900);
+  --nav-active-bg: var(--color-slate-900);
+  --nav-active-fg: #FFFFFF;
 }
 
 .dark {
-  --bg-canvas: #0B0F17;
-  --bg-surface: #111827;
-  --border-subtle: #1E293B;
-  --text-primary: #F8FAFC;
-  --text-secondary: #94A3B8;
+  --bg-canvas: var(--t-canvas-dark);
+  --bg-surface: var(--t-surface-dark);
+  --bg-chrome: var(--t-surface-dark);
+  --bg-inset: var(--color-slate-900);
+  --text-primary: var(--color-slate-50);
+  --nav-active-bg: #FFFFFF;
+  --nav-active-fg: var(--color-slate-950);
 }
 
 .pitch {
   --bg-canvas: #000000;
-  --bg-surface: #070709;
-  --border-subtle: #18181B;
-  --text-primary: #FAFAFA;
-  --text-secondary: #A1A1AA;
+  --bg-surface: var(--t-surface-pitch);
+  --bg-chrome: #000000;
+  --bg-inset: var(--t-inset-pitch);
+  --text-primary: var(--color-zinc-50);
+  --nav-active-bg: var(--color-zinc-100);
+}
+
+/* Colour themes with an accent (all but Classic and Graphite) show it on the selected tab */
+[data-theme]:not([data-theme='graphite']) {
+  --nav-active-bg: var(--color-blue-600);
+  --nav-active-fg: #FFFFFF;
+}
+[data-theme]:not([data-theme='graphite']).dark {
+  --nav-active-bg: var(--color-blue-400);
+  --nav-active-fg: var(--color-slate-950);
 }
 
 /* ===============================================================
@@ -42,28 +59,14 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  --bar-top: #FFFFFF;
-  --bar-bottom: #F8FAFC;
-}
-.dark {
-  --bar-top: #111827;
-  --bar-bottom: #0B0F17;
-}
-.pitch {
-  --bar-top: #000000;
-  --bar-bottom: #000000;
+  --bar-top: var(--bg-chrome);
+  --bar-bottom: var(--bg-canvas);
 }
 
 /* Below lg the tab bar sits at the bottom, so the navigation bar strip matches it */
 @media (max-width: 1023.98px) {
   :root {
-    --bar-bottom: #FFFFFF;
-  }
-  .dark {
-    --bar-bottom: #111827;
-  }
-  .pitch {
-    --bar-bottom: #000000;
+    --bar-bottom: var(--bg-chrome);
   }
 }
 

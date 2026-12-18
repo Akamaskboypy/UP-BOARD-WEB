@@ -54,7 +54,7 @@ const GOAL_KEY = 'upboard_daily_goal_min';
 const GOAL_OPTIONS = [60, 90, 120, 180, 240, 300, 360, 480];
 
 const card =
-  'bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-2xl';
+  'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-2xl';
 const cardTitle = 'text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5';
 
 function greeting(hour: number): string {

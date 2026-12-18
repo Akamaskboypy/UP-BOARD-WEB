@@ -73,14 +73,14 @@ export default function SubjectCard({
   return (
     <section
       id={id}
-      className={`bg-white dark:bg-[#111827] pitch:bg-[#070709] border transition-colors duration-150 rounded-lg overflow-hidden ${
+      className={`bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border transition-colors duration-150 rounded-lg overflow-hidden ${
         isHighlighted
           ? 'border-blue-500 dark:border-blue-400 ring-1 ring-blue-500/30'
           : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90'
       }`}
     >
       {/* Unit Header Bar */}
-      <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-900/60 pitch:bg-[#0B0B0E] border-b border-slate-200/80 dark:border-slate-800/80 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-900/60 pitch:bg-(--bg-inset) border-b border-slate-200/80 dark:border-slate-800/80 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <button
             type="button"

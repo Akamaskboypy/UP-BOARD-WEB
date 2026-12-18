@@ -79,7 +79,7 @@ export default function ShareWithParentsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-parents-title"
-        className="relative z-10 w-full max-w-md bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-5"
+        className="relative z-10 w-full max-w-md bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-5"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">

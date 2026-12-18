@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Bell, BellOff, LayoutGrid, LogOut, Settings, X } from 'lucide-react';
 import ThemeSwitcher from './ThemeSwitcher';
-import type { ThemeMode } from '../types';
+import ColorThemePicker from './ColorThemePicker';
+import type { ColorTheme, ThemeMode } from '../types';
 import { ensureNotificationPermission, isNativeApp, StudyApp } from '../native';
 
 interface AppSettingsModalProps {
@@ -9,6 +10,8 @@ interface AppSettingsModalProps {
   onClose: () => void;
   theme: ThemeMode;
   onChangeTheme: (next: ThemeMode) => void;
+  colorTheme: ColorTheme;
+  onChangeColorTheme: (next: ColorTheme) => void;
   account: {
     name: string | null;
     email: string | null;
@@ -23,7 +26,15 @@ function pad(n: number) {
 }
 
 /** Settings: account and sync, theme, and in the Android app the daily reminder, notifications and widget help. */
-export default function AppSettingsModal({ isOpen, onClose, theme, onChangeTheme, account }: AppSettingsModalProps) {
+export default function AppSettingsModal({
+  isOpen,
+  onClose,
+  theme,
+  onChangeTheme,
+  colorTheme,
+  onChangeColorTheme,
+  account,
+}: AppSettingsModalProps) {
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminderTime, setReminderTime] = useState('18:00');
   const [notifState, setNotifState] = useState<PermissionState | 'unknown'>('unknown');
@@ -68,7 +79,7 @@ export default function AppSettingsModal({ isOpen, onClose, theme, onChangeTheme
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-settings-title"
-        className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-6"
+        className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-6"
       >
         <div className="flex items-start justify-between gap-3">
           <h2
@@ -124,9 +135,16 @@ export default function AppSettingsModal({ isOpen, onClose, theme, onChangeTheme
           </div>
         </section>
 
-        <section className="space-y-2">
+        <section className="space-y-3">
           <div className={sectionTitle}>Theme</div>
-          <ThemeSwitcher theme={theme} onChangeTheme={onChangeTheme} />
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-slate-700 dark:text-slate-200">Mode</span>
+            <ThemeSwitcher theme={theme} onChangeTheme={onChangeTheme} />
+          </div>
+          <div className="space-y-2">
+            <span className="text-sm text-slate-700 dark:text-slate-200">Colour</span>
+            <ColorThemePicker value={colorTheme} onChange={onChangeColorTheme} mode={theme} />
+          </div>
         </section>
 
         {isNativeApp && (

@@ -142,10 +142,12 @@ const THEME_PAGE_BACKGROUND: Record<ThemeMode, string> = {
   pitch: '#000000',
 };
 
-export function applySystemBarsTheme(theme: ThemeMode) {
+/** background: the page colour of the current colour theme (#RRGGBB); falls back to the classic one */
+export function applySystemBarsTheme(theme: ThemeMode, background?: string) {
   if (!isNativeApp) return;
+  const color = background && /^#[0-9a-f]{6}$/i.test(background) ? background : THEME_PAGE_BACKGROUND[theme];
   // The strips behind the status and navigation bars show the window background: match the theme
-  StudyApp.setWindowBackground({ color: THEME_PAGE_BACKGROUND[theme] }).catch(() => {});
+  StudyApp.setWindowBackground({ color }).catch(() => {});
   // DARK = light icons for dark backgrounds
   SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(
     () => {}

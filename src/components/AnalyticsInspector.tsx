@@ -101,7 +101,7 @@ export default function AnalyticsInspector({
   return (
     <aside className="space-y-4">
       {/* Exam Readiness & Marks Weightage Panel */}
-      <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
+      <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
             <Target className="w-3.5 h-3.5 text-slate-400" />
@@ -162,7 +162,7 @@ export default function AnalyticsInspector({
       </div>
 
       {/* High-Yield Priority Queue */}
-      <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
+      <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
         <div className="flex items-center justify-between gap-2 mb-3">
           <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
             High-Weightage Priority Units
@@ -220,7 +220,7 @@ export default function AnalyticsInspector({
       </div>
 
       {/* Section / Branch Weightage Breakdown */}
-      <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
+      <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-slate-400" />

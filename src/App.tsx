@@ -46,6 +46,7 @@ import {
   unitProgress,
 } from './constants';
 import {
+  ColorTheme,
   PomodoroPhase,
   PomodoroPresetId,
   ProgressState,
@@ -56,6 +57,7 @@ import {
   ThemeMode,
   TimerMode,
 } from './types';
+import { DEFAULT_COLOR_THEME, isColorTheme } from './themes';
 import SubjectCard from './components/SubjectCard';
 import AnalyticsInspector from './components/AnalyticsInspector';
 import StudyTimerCalendarView, {
@@ -544,6 +546,15 @@ export default function App() {
     return 'light';
   });
   const isDark = theme !== 'light';
+  const [colorTheme, setColorTheme] = useState<ColorTheme>(() => {
+    try {
+      const saved = localStorage.getItem('upboard_color_theme');
+      if (isColorTheme(saved)) return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_COLOR_THEME;
+  });
 
   // Workspace UI Filters & State
   const [searchQuery, setSearchQuery] = useState('');
@@ -622,7 +633,7 @@ export default function App() {
   const parentShareTokenRef = useRef(parentShareToken);
   parentShareTokenRef.current = parentShareToken;
 
-  // Sync theme classes ('dark', 'pitch') and browser theme-color with documentElement
+  // Sync theme classes ('dark', 'pitch'), the colour theme (data-theme) and the browser / Android bar colours
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark' || theme === 'pitch') {
@@ -635,19 +646,29 @@ export default function App() {
     } else {
       root.classList.remove('pitch');
     }
+    if (colorTheme === DEFAULT_COLOR_THEME) {
+      delete root.dataset.theme;
+    } else {
+      root.dataset.theme = colorTheme;
+    }
 
-    localStorage.setItem('upboard_theme', theme);
-    applySystemBarsTheme(theme);
-    localStorage.setItem('upboard_darkmode', JSON.stringify(theme !== 'light'));
+    try {
+      localStorage.setItem('upboard_theme', theme);
+      localStorage.setItem('upboard_darkmode', JSON.stringify(theme !== 'light'));
+      localStorage.setItem('upboard_color_theme', colorTheme);
+    } catch {
+      // Ignore storage errors
+    }
+
+    // themes.css defines every page colour as #RRGGBB, so this is ready for Android and theme-color
+    const pageColor = getComputedStyle(root).getPropertyValue('--bg-canvas').trim();
+    applySystemBarsTheme(theme, pageColor);
 
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute(
-        'content',
-        theme === 'pitch' ? '#000000' : theme === 'dark' ? '#0B0F17' : '#F8FAFC'
-      );
+    if (metaThemeColor && pageColor) {
+      metaThemeColor.setAttribute('content', pageColor);
     }
-  }, [theme]);
+  }, [theme, colorTheme]);
 
   // Validate connection to Firestore on boot
   useEffect(() => {
@@ -1732,7 +1753,7 @@ export default function App() {
   // Loading State
   if (!isAuthReady || parentViewLoading) {
     return (
-      <div className="min-h-app bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black flex flex-col items-center justify-center gap-3 p-6">
+      <div className="min-h-app bg-(--bg-canvas) flex flex-col items-center justify-center gap-3 p-6">
         <div className="w-6 h-6 border-2 border-slate-300 dark:border-slate-700 pitch:border-zinc-800 border-t-slate-900 dark:border-t-slate-100 rounded-full animate-spin" />
         <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
           {isParentView ? 'Loading shared student progress...' : 'Initializing study workspace...'}
@@ -1744,8 +1765,8 @@ export default function App() {
   // Invalid or Reset Parent Link Screen
   if (isParentView && parentViewNotFound) {
     return (
-      <div className="min-h-app bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8 text-center space-y-4">
+      <div className="min-h-app bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8 text-center space-y-4">
           <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-5 h-5" />
           </div>
@@ -1764,7 +1785,7 @@ export default function App() {
   // Academic SaaS Sign-In Gate (only for Student Workspace when Firebase Auth is active)
   if (!isParentView && !isDummyConfig && !user) {
     return (
-      <div className="min-h-app bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col justify-between p-6 md:p-10">
+      <div className="min-h-app bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col justify-between p-6 md:p-10">
         {/* Top Bar */}
         <header className="flex items-center justify-between gap-4 max-w-6xl w-full mx-auto">
           <div className="flex items-center gap-2.5">
@@ -1777,7 +1798,7 @@ export default function App() {
         </header>
 
         {/* Center Sign-In Card */}
-        <main className="max-w-md w-full mx-auto my-12 bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8">
+        <main className="max-w-md w-full mx-auto my-12 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8">
           <div className="text-xs font-mono text-blue-600 dark:text-blue-400 mb-2">
             Academic Study Workspace · Class XII
           </div>
@@ -1902,14 +1923,14 @@ export default function App() {
         <span
           className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors ${
             active
-              ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950'
+              ? 'bg-(--nav-active-bg) text-(--nav-active-fg)'
               : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900'
           }`}
         >
           <Icon className="w-5 h-5" />
           {t.id === 'timer' && sessionActive && (
             <span
-              className={`absolute top-1 right-3 w-2 h-2 rounded-full ring-2 ring-white dark:ring-[#111827] pitch:ring-black ${
+              className={`absolute top-1 right-3 w-2 h-2 rounded-full ring-2 ring-white dark:ring-(--bg-chrome) pitch:ring-black ${
                 isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
               }`}
             />
@@ -1967,11 +1988,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-app flex bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100">
+    <div className="min-h-app flex bg-(--bg-canvas) text-slate-900 dark:text-slate-100">
       {/* Side navigation rail (tablet landscape and desktop) */}
       <nav
         aria-label="Main"
-        className="hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-app sticky top-safe"
+        className="hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-app sticky top-safe"
       >
         <div className="mb-5">{renderAvatar('w-10 h-10')}</div>
         {navTabs.map(renderNavButton)}
@@ -1997,7 +2018,7 @@ export default function App() {
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar: page title on the left, timer, sharing and settings on the right */}
-        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
+        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 bg-white/90 dark:bg-(--bg-chrome)/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="lg:hidden">{renderAvatar('w-8 h-8')}</div>
             <div className="min-w-0">
@@ -2034,7 +2055,7 @@ export default function App() {
           <div className="flex items-center gap-2 shrink-0">
             {/* Persistent Mini Header Timer Control (Hidden in Read-Only Parent View and on the Timer tab) */}
             {!isParentView && workspaceView !== 'timer' && (
-              <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900/90 pitch:bg-[#0B0B0E] p-1 gap-1.5">
+              <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900/90 pitch:bg-(--bg-inset) p-1 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setWorkspaceView('timer')}
@@ -2129,7 +2150,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenShareModal}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-[#111827] pitch:bg-[#070709] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                 <span className="hidden sm:inline">Share with Parents</span>
@@ -2183,6 +2204,8 @@ export default function App() {
               onClose={() => setSettingsOpen(false)}
               theme={theme}
               onChangeTheme={setTheme}
+              colorTheme={colorTheme}
+              onChangeColorTheme={setColorTheme}
               account={{
                 name: user?.displayName || null,
                 email: isDummyConfig ? null : user?.email || null,
@@ -2216,7 +2239,7 @@ export default function App() {
         {workspaceView === 'curriculum' && (
           <nav
             aria-label="Subjects"
-            className="sticky top-safe-14 z-20 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+            className="sticky top-safe-14 z-20 bg-white/90 dark:bg-(--bg-chrome)/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
           >
             <div className="flex items-center gap-2 px-4 md:px-6 lg:px-8 py-2.5 overflow-x-auto [scrollbar-width:none]">
               {SUBJECTS.map((subj) => {
@@ -2250,7 +2273,7 @@ export default function App() {
         <main className="flex-1 px-4 pt-4 md:px-6 md:pt-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto space-y-6">
           {/* Saved-on-Close Session Confirmation Banner */}
           {!isParentView && timerRecoveryNotice && (
-            <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-emerald-300/80 dark:border-emerald-800/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
+            <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-emerald-300/80 dark:border-emerald-800/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
@@ -2406,7 +2429,7 @@ export default function App() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder={`Search ${currentSubject.name} chapters or units...`}
-                      className="w-full pl-9 pr-8 py-1.5 text-xs md:text-sm bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-slate-400 dark:focus:border-slate-600 pitch:focus:border-zinc-600 transition-colors"
+                      className="w-full pl-9 pr-8 py-1.5 text-xs md:text-sm bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-slate-400 dark:focus:border-slate-600 pitch:focus:border-zinc-600 transition-colors"
                     />
                     {searchQuery && (
                       <button
@@ -2438,7 +2461,7 @@ export default function App() {
                         onClick={() => setStatusFilter(tab.id)}
                         className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 font-mono tabular-nums ${
                           statusFilter === tab.id
-                            ? 'bg-white dark:bg-[#111827] pitch:bg-[#070709] text-slate-900 dark:text-slate-100 shadow-2xs'
+                            ? 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-900 dark:text-slate-100 shadow-2xs'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
@@ -2457,7 +2480,7 @@ export default function App() {
                           onClick={() => setBranchFilter(branch)}
                           className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                             branchFilter === branch
-                              ? 'bg-white dark:bg-[#111827] pitch:bg-[#070709] text-slate-900 dark:text-slate-100 shadow-2xs'
+                              ? 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-900 dark:text-slate-100 shadow-2xs'
                               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                           }`}
                         >
@@ -2472,7 +2495,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleAllUnits}
-                  className="self-start lg:self-auto px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-[#111827] pitch:bg-[#070709] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className="self-start lg:self-auto px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {areAllCurrentCollapsed ? (
                     <>
@@ -2493,7 +2516,7 @@ export default function App() {
                 {/* Primary Curriculum Viewport */}
                 <div className="xl:col-span-8 space-y-3">
                   {filteredUnits.length === 0 ? (
-                    <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg p-10 text-center">
+                    <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg p-10 text-center">
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                         No matching chapters found
                       </p>
@@ -2595,7 +2618,7 @@ export default function App() {
       {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
       <nav
         aria-label="Main"
-        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-white/95 dark:bg-[#111827]/95 pitch:bg-black/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-white/95 dark:bg-(--bg-chrome)/95 pitch:bg-black/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
       >
         <div
           className="grid max-w-xl mx-auto px-2 pt-1.5 pb-1"

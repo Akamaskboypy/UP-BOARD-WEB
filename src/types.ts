@@ -27,6 +27,7 @@ export type TimerMode = 'pomodoro' | 'stopwatch';
 export type PomodoroPhase = 'focus' | 'shortBreak' | 'longBreak';
 export type PomodoroPresetId = '25-5' | '50-10' | '90-15' | 'custom';
 export type ThemeMode = 'light' | 'dark' | 'pitch';
+export type ColorTheme = 'classic' | 'ocean' | 'forest' | 'sunset' | 'lavender' | 'rose' | 'graphite';
 
 export interface StudySessionLog {
   id: string;

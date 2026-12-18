@@ -401,8 +401,8 @@ export default function StudyTimerCalendarView({
       onSubmit={handleManualSubmit}
       className={
         compact
-          ? 'p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 pitch:bg-[#0B0B0E] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 grid grid-cols-1 sm:grid-cols-2 gap-3 items-end'
-          : 'p-4 bg-slate-50 dark:bg-slate-900/70 pitch:bg-[#0B0B0E] border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end'
+          ? 'p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 pitch:bg-(--bg-inset) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 grid grid-cols-1 sm:grid-cols-2 gap-3 items-end'
+          : 'p-4 bg-slate-50 dark:bg-slate-900/70 pitch:bg-(--bg-inset) border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end'
       }
     >
       <div>
@@ -513,7 +513,7 @@ export default function StudyTimerCalendarView({
       {/* Top KPI Summary Strip */}
       {(showStats || !readOnly) && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
+          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
             <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
               <span>Studied Today</span>
               <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -526,7 +526,7 @@ export default function StudyTimerCalendarView({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
+          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
             <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
               <span>Daily Streak</span>
               <Flame className="w-3.5 h-3.5 text-amber-500" />
@@ -539,7 +539,7 @@ export default function StudyTimerCalendarView({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
+          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
             <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
               <span>Last 7 Days</span>
               <CalendarIcon className="w-3.5 h-3.5 text-slate-400" />
@@ -552,7 +552,7 @@ export default function StudyTimerCalendarView({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
+          <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4">
             <div className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
               <span>Cumulative Study</span>
               <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -570,9 +570,9 @@ export default function StudyTimerCalendarView({
 
       {/* Pomodoro & Stopwatch Focus Console (Hidden in Read-Only Parent View) */}
       {!readOnly && showTimer && (
-        <section className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
+        <section className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
           {/* Top Mode & Preset Bar */}
-          <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-900/60 pitch:bg-[#0B0B0E] border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-900/60 pitch:bg-(--bg-inset) border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
             {/* Mode Switcher: Pomodoro vs Stopwatch */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 pitch:bg-zinc-900 border border-slate-200/80 dark:border-slate-700/80 pitch:border-zinc-800">
@@ -581,7 +581,7 @@ export default function StudyTimerCalendarView({
                   onClick={() => onChangeTimerMode('pomodoro')}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     timerMode === 'pomodoro'
-                      ? 'bg-white dark:bg-[#111827] pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
+                      ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -592,7 +592,7 @@ export default function StudyTimerCalendarView({
                   onClick={() => onChangeTimerMode('stopwatch')}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     timerMode === 'stopwatch'
-                      ? 'bg-white dark:bg-[#111827] pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
+                      ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -617,7 +617,7 @@ export default function StudyTimerCalendarView({
                       onClick={() => onChangePresetId(p.id)}
                       className={`px-2.5 py-1 rounded text-xs font-mono tabular-nums font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         presetId === p.id
-                          ? 'bg-white dark:bg-[#111827] pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
+                          ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
@@ -641,7 +641,7 @@ export default function StudyTimerCalendarView({
 
           {/* Custom Duration Inputs (when Custom Pomodoro preset is active) */}
           {timerMode === 'pomodoro' && presetId === 'custom' && (
-            <div className="px-4 py-2.5 bg-slate-50/40 dark:bg-slate-900/30 pitch:bg-[#0B0B0E] border-b border-slate-200/70 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center gap-4 text-xs">
+            <div className="px-4 py-2.5 bg-slate-50/40 dark:bg-slate-900/30 pitch:bg-(--bg-inset) border-b border-slate-200/70 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center gap-4 text-xs">
               <span className="font-medium text-slate-600 dark:text-slate-400">
                 Custom Pomodoro Durations:
               </span>
@@ -758,7 +758,7 @@ export default function StudyTimerCalendarView({
 
             {/* Right Column: Digital Clock Readout & Controls */}
             <div className="lg:col-span-7 flex flex-col items-center lg:items-end justify-center">
-              <div className="w-full max-w-md bg-slate-50/80 dark:bg-slate-900/60 pitch:bg-[#0B0B0E] border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 text-center space-y-4">
+              <div className="w-full max-w-md bg-slate-50/80 dark:bg-slate-900/60 pitch:bg-(--bg-inset) border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 text-center space-y-4">
                 {/* Phase Switcher for Pomodoro */}
                 {timerMode === 'pomodoro' ? (
                   <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/60 dark:bg-slate-800 pitch:bg-zinc-900">
@@ -775,7 +775,7 @@ export default function StudyTimerCalendarView({
                         onClick={() => onChangePomodoroPhase(ph.id)}
                         className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                           pomodoroPhase === ph.id
-                            ? 'bg-white dark:bg-[#111827] pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
+                            ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
@@ -910,7 +910,7 @@ export default function StudyTimerCalendarView({
                   onClick={() => setCalendarViewMode(v.id)}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     calendarViewMode === v.id
-                      ? 'bg-white dark:bg-[#111827] pitch:bg-[#070709] text-slate-900 dark:text-white shadow-2xs'
+                      ? 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-900 dark:text-white shadow-2xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -926,7 +926,7 @@ export default function StudyTimerCalendarView({
             <div className="xl:col-span-8 space-y-6">
               {/* 1. Monthly Calendar Grid */}
               {(calendarViewMode === 'both' || calendarViewMode === 'monthly') && (
-                <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
+                <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
                   {/* Calendar Header */}
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -981,7 +981,7 @@ export default function StudyTimerCalendarView({
                   </div>
 
                   {/* Weekday Column Headers */}
-                  <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 bg-slate-50/60 dark:bg-slate-900/50 pitch:bg-[#0B0B0E] text-[11px] font-mono text-slate-500 dark:text-slate-400 text-center py-2">
+                  <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 bg-slate-50/60 dark:bg-slate-900/50 pitch:bg-(--bg-inset) text-[11px] font-mono text-slate-500 dark:text-slate-400 text-center py-2">
                     <div>Mon</div>
                     <div>Tue</div>
                     <div>Wed</div>
@@ -1006,7 +1006,7 @@ export default function StudyTimerCalendarView({
                           className={`min-h-[78px] sm:min-h-[88px] p-2 flex flex-col justify-between text-left transition-colors cursor-pointer relative ${
                             !cell.inCurrentMonth
                               ? 'bg-slate-50/40 dark:bg-slate-950/30 pitch:bg-black/70 text-slate-400 dark:text-slate-600'
-                              : 'bg-white dark:bg-[#111827] pitch:bg-[#070709] text-slate-800 dark:text-slate-200'
+                              : 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-800 dark:text-slate-200'
                           } ${
                             isSelected
                               ? 'ring-2 ring-inset ring-blue-600 dark:ring-blue-400 bg-blue-50/20 dark:bg-blue-950/20 pitch:bg-blue-950/30'
@@ -1073,7 +1073,7 @@ export default function StudyTimerCalendarView({
 
               {/* 2. GitHub-Style Yearly / Multi-Month Activity Heatmap */}
               {(calendarViewMode === 'both' || calendarViewMode === 'heatmap') && (
-                <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 md:p-5 space-y-4">
+                <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 md:p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="font-display font-bold text-sm text-slate-900 dark:text-slate-100">
@@ -1156,7 +1156,7 @@ export default function StudyTimerCalendarView({
 
             {/* Right 4 Columns: Selected Date Inspector Panel */}
             <aside className="xl:col-span-4 xl:sticky xl:top-safe-20 space-y-4">
-              <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 space-y-4">
+              <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 space-y-4">
                 {/* Selected Date Header */}
                 <div className="pb-3 border-b border-slate-100 dark:border-slate-800 pitch:border-zinc-900 flex items-start justify-between gap-2">
                   <div>

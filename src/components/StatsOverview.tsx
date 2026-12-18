@@ -14,7 +14,7 @@ interface StatsOverviewProps {
 }
 
 const card =
-  'bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-2xl p-5';
+  'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-2xl p-5';
 
 type Range = 7 | 30 | 0;
 
@@ -109,7 +109,7 @@ export default function StatsOverview({
                 onClick={() => setRange(r)}
                 className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
                   range === r
-                    ? 'bg-white dark:bg-[#111827] pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
+                    ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
