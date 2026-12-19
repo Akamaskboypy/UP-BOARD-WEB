@@ -9,7 +9,8 @@ The Android app wraps this website with [Capacitor](https://capacitorjs.com), so
 - **Exam plan**: Home lists each board exam with the chapters left and the pace needed to finish them a week before the exam, leaving that week for revision. Each subject page has the same plan in its side panel, with the unfinished unit worth the most marks.
 - **Backup**: Settings → Backup saves your chapters and study sessions to a file (the share sheet lets you put it in Drive or Files) and restores from one. The app also keeps a copy from the start of each of the last five days. Restoring only adds back what's missing; it never removes anything.
 - **Background timer**: a foreground-service notification keeps the Pomodoro or stopwatch running with the screen off or the app closed, with Pause, Resume and Finish buttons. An exact alarm rings when a Pomodoro ends.
-- **Focus mode**: a full-screen timer that keeps the screen on and hides the system bars. It also works on the website.
+- **Timer tab**: a large ring dial with the clock, one big start/pause button, and the setup beside it in landscape or below it in portrait (Pomodoro or stopwatch, session length, subject, and a chapter list grouped by unit with done chapters ticked). Today's sessions and your daily goal sit underneath. The timer type and length lock while a session has time on it, and Reset asks before discarding that time.
+- **Focus mode**: a full-screen version of the same ring that keeps the screen on and hides the system bars, with the controls beside the ring in landscape. It also works on the website.
 - **Home screen widget**: shows today's study time, your streak, readiness and the live timer, and has a one-tap "Start focus" button.
 - **Daily reminder**: notifies you at a set time, only if you haven't studied yet that day.
 - **Native Google sign-in**, the system share sheet for the parent link, the Back button, haptics and a tablet layout for both rotations.

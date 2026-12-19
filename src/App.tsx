@@ -73,6 +73,7 @@ import ShareWithParentsModal from './components/ShareWithParentsModal';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import FocusModeOverlay from './components/FocusModeOverlay';
 import AppSettingsModal from './components/AppSettingsModal';
+import FocusTimerView from './components/FocusTimerView';
 import { BackupData, backupFileName, describeMerge, makeBackupJson, mergeBackup, takeDailySnapshot } from './backup';
 import HomeDashboard from './components/HomeDashboard';
 import StatsOverview from './components/StatsOverview';
@@ -2238,17 +2239,26 @@ export default function App() {
                 timerMode === 'stopwatch'
                   ? 'Stopwatch'
                   : pomodoroPhase === 'focus'
-                    ? 'Focus session'
+                    ? 'Focus'
                     : pomodoroPhase === 'shortBreak'
                       ? 'Short break'
                       : 'Long break'
               }
               subjectName={timerSubjConfig.name}
               chapter={timerChapter}
-              accent={timerSubjAccent}
+              // Focus mode is always on a near-black background, so it uses the dark-mode subject colours
+              accent={timerSubjConfig.darkAccent}
+              ringColor={timerMode === 'pomodoro' && pomodoroPhase !== 'focus' ? '#34D399' : timerSubjConfig.darkAccent}
               isRunning={isRunning}
+              started={totalElapsedSeconds > 0}
               canFinish={elapsedFocusSeconds >= 1}
-              progress={timerMode === 'pomodoro' && targetSeconds > 0 ? totalElapsedSeconds / targetSeconds : null}
+              progress={
+                timerMode === 'pomodoro'
+                  ? targetSeconds > 0
+                    ? totalElapsedSeconds / targetSeconds
+                    : 0
+                  : (totalElapsedSeconds % 3600) / 3600
+              }
               todayLabel={`Today · ${formatDurationHuman(todayStudySeconds + elapsedFocusSeconds)}`}
               onStartPause={handleStartPauseTimer}
               onFinish={handleFinishAndLogSession}
@@ -2387,11 +2397,7 @@ export default function App() {
               }}
             />
           ) : workspaceView === 'timer' && !isParentView ? (
-            <StudyTimerCalendarView
-              {...timerViewProps}
-              section="timer"
-              onOpenFocusMode={() => setFocusModeOpen(true)}
-            />
+            <FocusTimerView {...timerViewProps} progress={progress} onOpenFocusMode={() => setFocusModeOpen(true)} />
           ) : workspaceView === 'stats' ? (
             <div className="space-y-6">
               <StatsOverview

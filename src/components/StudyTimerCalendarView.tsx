@@ -1,15 +1,5 @@
 import { useState, useMemo, useRef } from 'react';
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Maximize2,
-  Pause,
-  Play,
-  Plus,
-  RotateCcw,
-  Trash2,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { SUBJECTS } from '../constants';
 import {
   PomodoroPhase,
@@ -19,6 +9,7 @@ import {
   TimerMode,
 } from '../types';
 import YearView from './YearView';
+import ManualLogForm from './ManualLogForm';
 
 export interface StudyTimerCalendarViewProps {
   darkMode: boolean;
@@ -127,37 +118,6 @@ export default function StudyTimerCalendarView({
     if (confirmTimerRef.current) window.clearTimeout(confirmTimerRef.current);
     confirmTimerRef.current = window.setTimeout(() => setConfirmDeleteId(null), 4000);
   };
-  const [manualDate, setManualDate] = useState(todayStr);
-  const [manualSubject, setManualSubject] = useState<SubjectCode>(selectedSubject);
-  const [manualChapter, setManualChapter] = useState('');
-  const [manualHours, setManualHours] = useState(0);
-  const [manualMinutes, setManualMinutes] = useState(45);
-
-  const activeSubjectObj = useMemo(
-    () => SUBJECTS.find((s) => s.id === selectedSubject) || SUBJECTS[0],
-    [selectedSubject]
-  );
-
-  const activeAccent = darkMode ? activeSubjectObj.darkAccent : activeSubjectObj.lightAccent;
-
-  // All chapters for the selected subject in timer
-  const availableChapters = useMemo(() => {
-    const list: string[] = [];
-    activeSubjectObj.data.forEach((u) => {
-      u.chapters.forEach((ch) => list.push(ch));
-    });
-    return list;
-  }, [activeSubjectObj]);
-
-  // All chapters for manual log subject
-  const manualChapters = useMemo(() => {
-    const subj = SUBJECTS.find((s) => s.id === manualSubject) || SUBJECTS[0];
-    const list: string[] = [];
-    subj.data.forEach((u) => {
-      u.chapters.forEach((ch) => list.push(ch));
-    });
-    return list;
-  }, [manualSubject]);
 
   // Aggregate logs by date (YYYY-MM-DD)
   const logsByDate = useMemo(() => {
@@ -262,456 +222,10 @@ export default function StudyTimerCalendarView({
     sessions: [],
   };
 
-  const handleManualSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (readOnly) return;
-    const totalSecs = manualHours * 3600 + manualMinutes * 60;
-    if (totalSecs <= 0) return;
-
-    onAddManualLog({
-      date: manualDate,
-      subjectId: manualSubject,
-      ...(manualChapter ? { chapter: manualChapter } : {}),
-      durationSeconds: totalSecs,
-      mode: 'manual',
-    });
-
-    setSelectedDate(manualDate);
-    setShowManualForm(false);
-  };
-
-  const progressFraction =
-    timerMode === 'pomodoro' && targetSeconds > 0
-      ? Math.min(100, Math.max(0, ((targetSeconds - displaySeconds) / targetSeconds) * 100))
-      : 100;
-
-  const manualSubjectName = (SUBJECTS.find((s) => s.id === manualSubject) || SUBJECTS[0]).name;
-
-  // Form for adding a past session; shown in the timer console and next to the day's session list
-  const renderManualForm = (compact: boolean) => (
-    <form
-      onSubmit={handleManualSubmit}
-      className={
-        compact
-          ? 'p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 pitch:bg-(--bg-inset) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 grid grid-cols-1 sm:grid-cols-2 gap-3 items-end'
-          : 'p-4 bg-slate-50 dark:bg-slate-900/70 pitch:bg-(--bg-inset) border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end'
-      }
-    >
-      <div>
-        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-          Study Date
-        </label>
-        <input
-          type="date"
-          value={manualDate}
-          max={todayStr}
-          onChange={(e) => setManualDate(e.target.value)}
-          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black text-xs font-mono text-slate-900 dark:text-slate-100"
-        />
-      </div>
-
-      <div>
-        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-          Subject
-        </label>
-        <select
-          value={manualSubject}
-          onChange={(e) => {
-            setManualSubject(e.target.value as SubjectCode);
-            setManualChapter('');
-          }}
-          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black text-xs text-slate-900 dark:text-slate-100"
-        >
-          {SUBJECTS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-          Chapter (Optional)
-        </label>
-        <select
-          value={manualChapter}
-          onChange={(e) => setManualChapter(e.target.value)}
-          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black text-xs text-slate-900 dark:text-slate-100"
-        >
-          <option value="">{manualSubjectName}</option>
-          {manualChapters.map((ch) => (
-            <option key={ch} value={ch}>
-              {ch}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-            Hours
-          </label>
-          <input
-            type="number"
-            min={0}
-            max={16}
-            value={manualHours}
-            onChange={(e) => setManualHours(Math.max(0, Number(e.target.value) || 0))}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-            Minutes
-          </label>
-          <input
-            type="number"
-            min={0}
-            max={59}
-            value={manualMinutes}
-            onChange={(e) => setManualMinutes(Math.max(0, Number(e.target.value) || 0))}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-          />
-        </div>
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          className="flex-1 px-4 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-medium hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap h-[32px]"
-        >
-          Save Log Entry
-        </button>
-        {compact && (
-          <button
-            type="button"
-            onClick={() => setShowManualForm(false)}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer h-[32px]"
-          >
-            Cancel
-          </button>
-        )}
-      </div>
-    </form>
-  );
-
-  const showTimer = section !== 'stats';
   const showStats = section !== 'timer';
 
   return (
     <div className="space-y-6">
-      {/* Pomodoro & Stopwatch Focus Console (Hidden in Read-Only Parent View) */}
-      {!readOnly && showTimer && (
-        <section className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
-          {/* Top Mode & Preset Bar */}
-          <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-900/60 pitch:bg-(--bg-inset) border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
-            {/* Mode Switcher: Pomodoro vs Stopwatch */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 pitch:bg-zinc-900 border border-slate-200/80 dark:border-slate-700/80 pitch:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => onChangeTimerMode('pomodoro')}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    timerMode === 'pomodoro'
-                      ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Pomodoro Timer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeTimerMode('stopwatch')}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    timerMode === 'stopwatch'
-                      ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Open Stopwatch
-                </button>
-              </div>
-
-              {/* Pomodoro Presets */}
-              {timerMode === 'pomodoro' && (
-                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/50 dark:bg-slate-800/60 pitch:bg-zinc-900/80 border border-slate-200/70 dark:border-slate-700/70 pitch:border-zinc-800">
-                  {(
-                    [
-                      { id: '25-5', label: '25m / 5m' },
-                      { id: '50-10', label: '50m / 10m' },
-                      { id: '90-15', label: '90m / 15m' },
-                      { id: 'custom', label: 'Custom' },
-                    ] as const
-                  ).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => onChangePresetId(p.id)}
-                      className={`px-2.5 py-1 rounded text-xs font-mono tabular-nums font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        presetId === p.id
-                          ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Right Action: Log Offline Session Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowManualForm(!showManualForm)}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-800 pitch:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 pitch:hover:bg-zinc-800 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{showManualForm ? 'Close Manual Log' : 'Log Past Session'}</span>
-            </button>
-          </div>
-
-          {/* Custom Duration Inputs (when Custom Pomodoro preset is active) */}
-          {timerMode === 'pomodoro' && presetId === 'custom' && (
-            <div className="px-4 py-2.5 bg-slate-50/40 dark:bg-slate-900/30 pitch:bg-(--bg-inset) border-b border-slate-200/70 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center gap-4 text-xs">
-              <span className="font-medium text-slate-600 dark:text-slate-400">
-                Custom Pomodoro Durations:
-              </span>
-              <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span>Focus (mins)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  value={customFocusMins}
-                  onChange={(e) =>
-                    onChangeCustomTimes(
-                      Math.max(1, Math.min(180, Number(e.target.value) || 25)),
-                      customBreakMins
-                    )
-                  }
-                  className="w-16 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black font-mono tabular-nums text-xs"
-                />
-              </label>
-              <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span>Break (mins)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={customBreakMins}
-                  onChange={(e) =>
-                    onChangeCustomTimes(
-                      customFocusMins,
-                      Math.max(1, Math.min(60, Number(e.target.value) || 5))
-                    )
-                  }
-                  className="w-16 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black font-mono tabular-nums text-xs"
-                />
-              </label>
-            </div>
-          )}
-
-          {/* Manual Past Session Entry Drawer */}
-          {showManualForm && renderManualForm(false)}
-
-          {/* Main Timer Body */}
-          <div className="p-6 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            {/* Left Column: Subject & Chapter Tagging */}
-            <div className="lg:col-span-5 space-y-4">
-              <div>
-                <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                  What are you studying?
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Finished sessions are saved to your calendar.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Subject
-                  </label>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                    {SUBJECTS.map((s) => {
-                      const isSelected = selectedSubject === s.id;
-                      const sAccent = darkMode ? s.darkAccent : s.lightAccent;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => onChangeSelectedSubject(s.id)}
-                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer truncate ${
-                            isSelected
-                              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-transparent'
-                              : 'bg-white dark:bg-slate-900 pitch:bg-black text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 pitch:border-zinc-800 hover:border-slate-300 dark:hover:border-slate-700 pitch:hover:border-zinc-700'
-                          }`}
-                          style={
-                            isSelected
-                              ? { backgroundColor: sAccent, color: darkMode ? '#000000' : '#FFFFFF' }
-                              : undefined
-                          }
-                        >
-                          {s.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="timer-chapter-select"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                  >
-                    Chapter / Topic
-                  </label>
-                  <select
-                    id="timer-chapter-select"
-                    value={selectedChapter}
-                    onChange={(e) => onChangeSelectedChapter(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50/70 dark:bg-slate-900 pitch:bg-black text-xs md:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-slate-400 dark:focus:border-slate-600 pitch:focus:border-zinc-600"
-                  >
-                    <option value="">{activeSubjectObj.name}</option>
-                    {availableChapters.map((ch) => (
-                      <option key={ch} value={ch}>
-                        {ch}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Digital Clock Readout & Controls */}
-            <div className="lg:col-span-7 flex flex-col items-center lg:items-end justify-center">
-              <div className="w-full max-w-md bg-slate-50/80 dark:bg-slate-900/60 pitch:bg-(--bg-inset) border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 text-center space-y-4">
-                {/* Phase Switcher for Pomodoro */}
-                {timerMode === 'pomodoro' ? (
-                  <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/60 dark:bg-slate-800 pitch:bg-zinc-900">
-                    {(
-                      [
-                        { id: 'focus', label: 'Focus Session' },
-                        { id: 'shortBreak', label: 'Short Break' },
-                        { id: 'longBreak', label: 'Long Break' },
-                      ] as const
-                    ).map((ph) => (
-                      <button
-                        key={ph.id}
-                        type="button"
-                        onClick={() => onChangePomodoroPhase(ph.id)}
-                        className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                          pomodoroPhase === ph.id
-                            ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        {ph.label}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                    Open-Ended Stopwatch · Logs Elapsed Study Time
-                  </div>
-                )}
-
-                {/* Unboxed Active Context Line */}
-                <div className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate px-2">
-                  <span className="font-semibold" style={{ color: activeAccent }}>
-                    {activeSubjectObj.name}
-                  </span>
-                  {selectedChapter && (
-                    <>
-                      <span aria-hidden="true"> · </span>
-                      <span>{selectedChapter}</span>
-                    </>
-                  )}
-                </div>
-
-                {/* Giant Tabular-Nums Clock Display */}
-                <div className="font-mono tabular-nums text-5xl sm:text-6xl font-bold tracking-tight text-slate-900 dark:text-slate-100 py-1">
-                  {formatClockDigits(displaySeconds)}
-                </div>
-
-                {/* Progress Track */}
-                <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden">
-                  <div
-                    className="h-full transition-all duration-200 rounded-full"
-                    style={{
-                      width: `${progressFraction}%`,
-                      backgroundColor:
-                        timerMode === 'pomodoro' && pomodoroPhase !== 'focus'
-                          ? '#10B981'
-                          : activeAccent,
-                    }}
-                  />
-                </div>
-
-                {/* Control Buttons */}
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={onStartPause}
-                    className="px-5 py-2.5 rounded-lg font-medium text-xs sm:text-sm text-white dark:text-slate-950 transition-opacity hover:opacity-95 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-                    style={{
-                      backgroundColor: activeAccent,
-                    }}
-                  >
-                    {isRunning ? (
-                      <>
-                        <Pause className="w-4 h-4 fill-current" />
-                        <span>Pause</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-4 h-4 fill-current" />
-                        <span>{elapsedFocusSeconds > 0 ? 'Resume' : 'Start Timer'}</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onResetTimer}
-                    className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-800 pitch:bg-zinc-900 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 pitch:hover:bg-zinc-800 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset</span>
-                  </button>
-
-                  {onOpenFocusMode && (
-                    <button
-                      type="button"
-                      onClick={onOpenFocusMode}
-                      className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-800 pitch:bg-zinc-900 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 pitch:hover:bg-zinc-800 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" />
-                      <span>Full screen</span>
-                    </button>
-                  )}
-
-                  {(timerMode === 'stopwatch' || pomodoroPhase === 'focus') &&
-                    elapsedFocusSeconds >= 1 && (
-                      <button
-                        type="button"
-                        onClick={onFinishAndLog}
-                        className="px-3.5 py-2.5 rounded-lg border border-emerald-600/30 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-xs sm:text-sm font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Finish & Log ({formatDurationHuman(elapsedFocusSeconds)})</span>
-                      </button>
-                    )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
       {showStats && (
         <>
           {/* Main Calendar + Daily Breakdown Multi-Pane Grid */}
@@ -936,10 +450,7 @@ export default function StudyTimerCalendarView({
                     {!readOnly && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setManualDate(selectedDate);
-                          setShowManualForm(true);
-                        }}
+                        onClick={() => setShowManualForm(true)}
                         className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                       >
                         + Add entry
@@ -947,7 +458,20 @@ export default function StudyTimerCalendarView({
                     )}
                   </div>
 
-                  {!readOnly && showManualForm && !showTimer && renderManualForm(true)}
+                  {!readOnly && showManualForm && (
+                    <ManualLogForm
+                      key={selectedDate}
+                      initialDate={selectedDate > todayStr ? todayStr : selectedDate}
+                      initialSubject={selectedSubject}
+                      maxDate={todayStr}
+                      onSave={(log) => {
+                        onAddManualLog(log);
+                        setSelectedDate(log.date);
+                        setShowManualForm(false);
+                      }}
+                      onCancel={() => setShowManualForm(false)}
+                    />
+                  )}
 
                   {selectedDayData.sessions.length === 0 ? (
                     <div className="py-8 text-center border border-dashed border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg px-4">
@@ -957,7 +481,7 @@ export default function StudyTimerCalendarView({
                       <p className="text-[11px] text-slate-400 dark:text-slate-500">
                         {readOnly
                           ? 'Select another highlighted date on the calendar to view recorded study sessions.'
-                          : 'Start the Pomodoro or Stopwatch timer above, or add a past session manually.'}
+                          : 'Use the Timer tab, or add a past session here.'}
                       </p>
                     </div>
                   ) : (
