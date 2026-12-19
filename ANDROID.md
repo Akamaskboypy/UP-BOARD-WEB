@@ -15,7 +15,7 @@ The Android app wraps this website with [Capacitor](https://capacitorjs.com), so
 - **Home screen widget**: shows today's study time, your streak, readiness and the live timer, and has a one-tap "Start focus" button.
 - **Daily reminder**: notifies you at a set time, only if you haven't studied yet that day.
 - **Quick to open**: if you were signed in last time, the app opens straight onto the copy of your data saved on the tablet while Firebase checks the sign-in in the background (anything you change meanwhile is merged into your cloud copy). The launch screen goes away as soon as the app has drawn, and Firebase and the less-used screens load after that.
-- **App icon**: a study-progress ring around an open book, with a single-colour version for themed icons on Android 13 and later.
+- **App icon**: a phoenix in a ring on a night-sky background, used for the launcher, the launch screen and the website, with a single-colour version for themed icons on Android 13 and later.
 - **Native Google sign-in**, the system share sheet for the parent link, the Back button, haptics and a tablet layout for both rotations.
 
 App id: `io.github.akamaskboypy.upboard`.

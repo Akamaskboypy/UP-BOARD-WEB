@@ -1957,7 +1957,7 @@ export default function App() {
         {/* Top Bar */}
         <header className="flex items-center justify-between gap-4 max-w-6xl w-full mx-auto">
           <div className="flex items-center gap-2.5">
-            <AppMark className="w-7 h-7 rounded-lg" />
+            <AppMark className="w-8 h-8 rounded-lg" />
             <span className="font-display font-bold text-base tracking-tight whitespace-nowrap shrink-0">
               UP Board Class 12
             </span>
