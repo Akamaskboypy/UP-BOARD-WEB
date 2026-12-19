@@ -1,5 +1,6 @@
 import { SUBJECTS, SubjectConfig, daysUntil, subjectStages } from './constants';
 import type { ProgressState } from './types';
+import { formatDate } from './format';
 
 /** New chapters should be finished this many days before each exam, leaving the rest for revision. */
 export const REVISION_DAYS = 7;
@@ -61,5 +62,5 @@ export function paceLabel(perDay: number): string {
 }
 
 export function shortDate(d: Date): string {
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' }, 'en-US');
 }

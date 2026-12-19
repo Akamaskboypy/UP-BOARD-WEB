@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Clock, Sparkles } from 'lucide-react';
 import { SUBJECTS } from '../constants';
 import type { StudySessionLog, SubjectCode } from '../types';
-import { formatDurationHuman, getLocalDateString } from './StudyTimerCalendarView';
+import { formatDurationHuman, getLocalDateString } from '../time';
 import type { SubjectSummary } from './HomeDashboard';
 
 interface StatsOverviewProps {
@@ -79,7 +79,7 @@ export default function StatsOverview({
                 </div>
                 <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden">
                   <div
-                    className="h-full rounded-full transition-all duration-500"
+                    className="h-full rounded-full transition-[width] duration-500"
                     style={{ width: `${pct}%`, backgroundColor: accent }}
                   />
                 </div>
@@ -135,7 +135,7 @@ export default function StatsOverview({
                   </div>
                   <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden">
                     <div
-                      className="h-full rounded-full transition-all duration-500"
+                      className="h-full rounded-full transition-[width] duration-500"
                       style={{ width: `${(sec / maxTime) * 100}%`, backgroundColor: accent }}
                     />
                   </div>

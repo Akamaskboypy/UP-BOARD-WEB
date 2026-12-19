@@ -157,7 +157,7 @@ export default function SubjectSidePanel({ subject, progress, accentColor, onJum
                   </div>
                   <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden">
                     <div
-                      className="h-full transition-all duration-200 rounded-full"
+                      className="h-full transition-[width] duration-200 rounded-full"
                       style={{ width: `${pct}%`, backgroundColor: accentColor }}
                     />
                   </div>

@@ -10,6 +10,8 @@ import {
 } from '../types';
 import YearView from './YearView';
 import ManualLogForm from './ManualLogForm';
+import { formatDate } from '../format';
+import { formatDurationHuman, getLocalDateString } from '../time';
 
 export interface StudyTimerCalendarViewProps {
   darkMode: boolean;
@@ -41,35 +43,6 @@ export interface StudyTimerCalendarViewProps {
   section?: 'timer' | 'stats' | 'all';
   /** Opens the full-screen focus mode (shown as a button next to the timer controls). */
   onOpenFocusMode?: () => void;
-}
-
-export function getLocalDateString(date: Date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-export function formatClockDigits(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  const hrs = Math.floor(s / 3600);
-  const mins = Math.floor((s % 3600) / 60);
-  const secs = s % 60;
-  if (hrs > 0) {
-    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-export function formatDurationHuman(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  if (s === 0) return '0m';
-  const hrs = Math.floor(s / 3600);
-  const mins = Math.floor((s % 3600) / 60);
-  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
-  if (hrs > 0) return `${hrs}h`;
-  if (mins > 0) return `${mins}m`;
-  return `${s}s`;
 }
 
 export default function StudyTimerCalendarView({
@@ -237,10 +210,10 @@ export default function StudyTimerCalendarView({
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <h3 className="font-display font-bold text-sm md:text-base text-slate-900 dark:text-slate-100">
-                        {calendarMonth.toLocaleDateString('en-US', {
+                        {formatDate(calendarMonth, {
                           month: 'long',
                           year: 'numeric',
-                        })}
+                        }, 'en-US')}
                       </h3>
                       <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                         · {formatDurationHuman(currentMonthTotalSeconds)} studied this month
@@ -387,12 +360,12 @@ export default function StudyTimerCalendarView({
                       {selectedDate === todayStr ? 'Today · Daily Study Log' : 'Selected Date Log'}
                     </div>
                     <h3 className="font-display font-bold text-base text-slate-900 dark:text-slate-100 mt-0.5">
-                      {new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-US', {
+                      {formatDate(new Date(`${selectedDate}T00:00:00`), {
                         weekday: 'short',
                         month: 'short',
                         day: 'numeric',
                         year: 'numeric',
-                      })}
+                      }, 'en-US')}
                     </h3>
                   </div>
 
@@ -431,7 +404,7 @@ export default function StudyTimerCalendarView({
                           </div>
                           <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden">
                             <div
-                              className="h-full rounded-full transition-all duration-200"
+                              className="h-full rounded-full transition-[width] duration-200"
                               style={{ width: `${pct}%`, backgroundColor: sAccent }}
                             />
                           </div>
@@ -493,7 +466,7 @@ export default function StudyTimerCalendarView({
                           const subjObj =
                             SUBJECTS.find((s) => s.id === sess.subjectId) || SUBJECTS[0];
                           const sAccent = darkMode ? subjObj.darkAccent : subjObj.lightAccent;
-                          const timeStr = new Date(sess.completedAt).toLocaleTimeString([], {
+                          const timeStr = formatDate(new Date(sess.completedAt), {
                             hour: '2-digit',
                             minute: '2-digit',
                           });

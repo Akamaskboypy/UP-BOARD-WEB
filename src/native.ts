@@ -5,7 +5,7 @@ import { App as CapApp } from '@capacitor/app';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Share } from '@capacitor/share';
-import { SocialLogin } from '@capgo/capacitor-social-login';
+import { SplashScreen } from '@capacitor/splash-screen';
 import type { PomodoroPhase, ThemeMode, TimerMode } from './types';
 
 export const isNativeApp = Capacitor.isNativePlatform();
@@ -108,11 +108,17 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 // ------------------------------------------------------------------ Google sign-in
 
 let socialLoginReady: Promise<void> | null = null;
+// The sign-in plugin is only needed when signing in or out, so it loads then
+const loadSocialLogin = () => import('@capgo/capacitor-social-login').then((m) => m.SocialLogin);
 
 /** Native Google account picker; returns a Google ID token for Firebase. */
 export async function nativeGoogleIdToken(webClientId: string): Promise<string> {
+  const SocialLogin = await loadSocialLogin();
   if (!socialLoginReady) {
-    socialLoginReady = SocialLogin.initialize({ google: { webClientId } });
+    socialLoginReady = SocialLogin.initialize({ google: { webClientId } }).catch((e) => {
+      socialLoginReady = null;
+      throw e;
+    });
   }
   await socialLoginReady;
   // No custom scopes: email, profile and openid are the defaults, and custom ones need extra native setup
@@ -125,10 +131,22 @@ export async function nativeGoogleIdToken(webClientId: string): Promise<string> 
 export async function nativeGoogleSignOut(): Promise<void> {
   if (!isNativeApp || !socialLoginReady) return;
   try {
+    const SocialLogin = await loadSocialLogin();
     await SocialLogin.logout({ provider: 'google' });
   } catch {
     // Already signed out of the Google picker
   }
+}
+
+// ------------------------------------------------------------------ launch splash
+
+let splashHidden = false;
+/** The splash stays up until the app has drawn real content (capacitor.config: launchAutoHide false). */
+export function hideSplash() {
+  if (!isNativeApp || splashHidden) return;
+  splashHidden = true;
+  clearTimeout((window as { __splashFallback?: number }).__splashFallback); // index.html's last-resort timer
+  SplashScreen.hide().catch(() => {});
 }
 
 // ------------------------------------------------------------------ small native touches

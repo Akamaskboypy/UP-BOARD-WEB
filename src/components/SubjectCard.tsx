@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Play } from 'lucide-react';
+import { Check, ChevronDown, Play } from 'lucide-react';
 import { ProgressState, SubjectData, SubjectCode } from '../types';
 import { chapterKey, Stage, stageOf, unitLabel, unitProgress } from '../constants';
 
@@ -90,7 +90,9 @@ export default function SubjectCard({
             aria-label={isCollapsed ? 'Expand unit' : 'Collapse unit'}
             className="mt-0.5 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer shrink-0"
           >
-            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            <ChevronDown
+              className={`w-4 h-4 transition-transform duration-200 ease-(--ease-snappy) ${isCollapsed ? '-rotate-90' : ''}`}
+            />
           </button>
 
           <div className="min-w-0 flex-1">
@@ -143,7 +145,7 @@ export default function SubjectCard({
       {/* Slim 2px Unit Progress Line */}
       <div className="h-[2px] w-full bg-slate-100 dark:bg-slate-800/80 pitch:bg-zinc-900 overflow-hidden">
         <div
-          className="h-full transition-all duration-200"
+          className="h-full transition-[width] duration-300 ease-(--ease-snappy)"
           style={{
             width: `${totalInUnit ? Math.round((completedInUnit / totalInUnit) * 100) : 0}%`,
             backgroundColor: accentColor,
@@ -153,7 +155,7 @@ export default function SubjectCard({
 
       {/* High-Density Chapter Rows */}
       {!isCollapsed && (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800/70 pitch:divide-zinc-900">
+        <div className="divide-y divide-slate-100 dark:divide-slate-800/70 pitch:divide-zinc-900 animate-fade-in">
           {visibleChapters.map((ch) => {
             const k = getChapKey(ch);
             const stage = stageOf(progress[k]);
@@ -219,7 +221,7 @@ export default function SubjectCard({
                   onSetStage?.(k, next);
                 }}
                 // The before: layer stretches the tap area to the row's height, so a near miss doesn't untick the chapter
-                className={`relative before:absolute before:-inset-y-3 before:-inset-x-1 px-2 py-0.5 rounded-full border text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative before:absolute before:-inset-y-3 before:-inset-x-1 px-2 py-0.5 rounded-full border text-[11px] font-medium inline-flex items-center gap-1 press cursor-pointer whitespace-nowrap ${
                   on
                     ? 'border-transparent text-white dark:text-slate-950'
                     : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-500'
@@ -255,14 +257,14 @@ export default function SubjectCard({
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {/* Checkbox: done / not done */}
                   <span
-                    className={`w-4 h-4 rounded flex items-center justify-center border transition-all duration-150 shrink-0 ${
+                    className={`w-4 h-4 rounded flex items-center justify-center border transition-[background-color,border-color,scale] duration-150 group-active:scale-90 shrink-0 ${
                       isChecked
                         ? 'border-transparent text-white dark:text-slate-950'
                         : 'border-slate-300 dark:border-slate-600 pitch:border-zinc-700 bg-white dark:bg-slate-900 pitch:bg-black group-hover:border-slate-400 dark:group-hover:border-slate-500 pitch:group-hover:border-zinc-500'
                     }`}
                     style={{ backgroundColor: isChecked ? accentColor : undefined }}
                   >
-                    {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                    {isChecked && <Check className="w-3 h-3 stroke-[3] animate-check-in" />}
                   </span>
                   {index}
                   {name}

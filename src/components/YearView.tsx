@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SUBJECTS } from '../constants';
 import type { StudySessionLog, SubjectCode } from '../types';
-import { formatDurationHuman, getLocalDateString } from './StudyTimerCalendarView';
+import { formatDurationHuman, getLocalDateString } from '../time';
+import { formatDate } from '../format';
 
 interface YearViewProps {
   studyLogs: StudySessionLog[];
@@ -129,7 +130,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
 
   const dayTip = (el: HTMLElement, dateStr: string) => {
     const date = new Date(`${dateStr}T00:00:00`);
-    const title = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    const title = formatDate(date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }, 'en-US');
     const lines: Tip['lines'] = [];
     const exam = exams[dateStr];
     if (exam) lines.push({ color: isDark ? exam.darkAccent : exam.lightAccent, text: `${exam.name} exam` });
@@ -228,7 +229,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
           {data.months.map((m) => {
             const pct = data.maxMonth > 0 ? m.total / data.maxMonth : 0;
             const isNow = m.year === today.getFullYear() && m.month === today.getMonth();
-            const name = new Date(m.year, m.month, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            const name = formatDate(new Date(m.year, m.month, 1), { month: 'long', year: 'numeric' }, 'en-US');
             const lines = m.future
               ? [{ text: 'Still to come' }]
               : [{ text: `${formatDurationHuman(m.total)} studied` }, { text: `${m.studied} ${m.studied === 1 ? 'day' : 'days'} with study` }];
@@ -254,7 +255,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
                     isNow ? 'font-bold text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
-                  {new Date(m.year, m.month, 1).toLocaleDateString('en-US', { month: 'narrow' })}
+                  {formatDate(new Date(m.year, m.month, 1), { month: 'narrow' }, 'en-US')}
                 </span>
               </button>
             );
@@ -284,7 +285,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
             <div key={`${m.year}-${m.month}`} className="min-w-0">
               <div className="flex items-baseline justify-between gap-2 mb-1.5">
                 <span className={`text-xs font-semibold ${isNow ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-200'}`}>
-                  {new Date(m.year, m.month, 1).toLocaleDateString('en-US', { month: 'short' })}{' '}
+                  {formatDate(new Date(m.year, m.month, 1), { month: 'short' }, 'en-US')}{' '}
                   <span className="font-normal text-slate-400 dark:text-slate-500">{m.year}</span>
                   {isNow && <span className={`inline-block w-1.5 h-1.5 rounded-full ml-1.5 align-middle ${accentBar}`} />}
                 </span>
@@ -312,7 +313,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
                       key={d.dateStr}
                       type="button"
                       disabled={d.future && !exam}
-                      aria-label={`${d.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}: ${
+                      aria-label={`${formatDate(d.date, { weekday: 'short', month: 'short', day: 'numeric' }, 'en-US')}: ${
                         exam ? `${exam.name} exam` : d.future ? 'upcoming' : formatDurationHuman(d.total)
                       }`}
                       aria-pressed={isSelected}

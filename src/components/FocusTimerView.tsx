@@ -4,12 +4,9 @@ import { SUBJECTS, chapterKey, unitLabel } from '../constants';
 import type { ProgressState } from '../types';
 import ManualLogForm from './ManualLogForm';
 import TimerRing, { ringClockSize } from './TimerRing';
-import {
-  StudyTimerCalendarViewProps,
-  formatClockDigits,
-  formatDurationHuman,
-  getLocalDateString,
-} from './StudyTimerCalendarView';
+import type { StudyTimerCalendarViewProps } from './StudyTimerCalendarView';
+import { formatClockDigits, formatDurationHuman, getLocalDateString } from '../time';
+import { formatDate } from '../format';
 
 export type FocusTimerViewProps = Omit<StudyTimerCalendarViewProps, 'section' | 'readOnly' | 'onDeleteLog' | 'onOpenFocusMode'> & {
   progress: ProgressState;
@@ -214,7 +211,7 @@ export default function FocusTimerView({
               disabled={!started}
               aria-label={confirmReset ? `Discard ${formatDurationHuman(elapsedFocusSeconds)}?` : 'Reset timer'}
               title="Reset"
-              className={`h-14 rounded-full inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-default ${
+              className={`h-14 rounded-full inline-flex items-center justify-center gap-1.5 press cursor-pointer disabled:opacity-40 disabled:cursor-default ${
                 confirmReset
                   ? 'px-4 bg-red-600 text-white text-sm font-medium'
                   : 'w-14 border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 enabled:hover:bg-slate-50 dark:enabled:hover:bg-slate-800'
@@ -229,7 +226,7 @@ export default function FocusTimerView({
             type="button"
             onClick={onStartPause}
             aria-label={isRunning ? 'Pause timer' : started ? 'Resume timer' : 'Start timer'}
-            className="w-20 h-20 rounded-full inline-flex items-center justify-center shadow-lg shadow-slate-900/10 dark:shadow-black/30 active:scale-95 transition cursor-pointer"
+            className="w-20 h-20 rounded-full inline-flex items-center justify-center shadow-lg shadow-slate-900/10 dark:shadow-black/30 press active:scale-90! cursor-pointer"
             style={{ backgroundColor: ringColor, color: onAccent }}
           >
             {isRunning ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current ml-1" />}
@@ -240,7 +237,7 @@ export default function FocusTimerView({
             onClick={onOpenFocusMode}
             aria-label="Full screen focus mode"
             title="Full screen"
-            className="w-14 h-14 rounded-full border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer"
+            className="w-14 h-14 rounded-full border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center press cursor-pointer"
           >
             <Maximize2 className="w-5 h-5" />
           </button>
@@ -250,7 +247,7 @@ export default function FocusTimerView({
           <button
             type="button"
             onClick={onFinishAndLog}
-            className="w-full max-w-sm h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full max-w-sm h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer press animate-fade-in"
           >
             <Check className="w-4 h-4" />
             Finish &amp; save {formatDurationHuman(elapsedFocusSeconds)}
@@ -480,7 +477,7 @@ export default function FocusTimerView({
                       <div className="text-sm text-slate-800 dark:text-slate-200 truncate">{l.chapter || s.name}</div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {l.chapter ? `${s.name} · ` : ''}
-                        {new Date(l.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                        {formatDate(new Date(l.completedAt), { hour: 'numeric', minute: '2-digit' })}
                         {l.mode === 'manual' ? ' · added' : ''}
                       </div>
                     </div>

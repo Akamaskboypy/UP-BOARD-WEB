@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 interface TimerRingProps {
   /** 0..1 */
@@ -19,6 +19,15 @@ interface TimerRingProps {
 export default function TimerRing({ progress, color, trackClassName, strokeWidth = 3.5, children, className = '' }: TimerRingProps) {
   const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   const r = 50 - strokeWidth / 2 - 1;
+  // Each second moves the arc by a pixel or less, so only visible jumps (start, reset, a new phase) are
+  // animated: animating every tick would redraw the ring on every frame for as long as the timer runs
+  const prev = useRef(p);
+  const animateUntil = useRef(0);
+  if (Math.abs(p - prev.current) > 0.02) animateUntil.current = Date.now() + 500;
+  const jump = Date.now() < animateUntil.current; // keeps a running sweep going if something else re-renders
+  useEffect(() => {
+    prev.current = p;
+  }, [p]);
   return (
     <div className={`@container relative aspect-square ${className}`}>
       <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full -rotate-90" aria-hidden="true">
@@ -35,7 +44,7 @@ export default function TimerRing({ progress, color, trackClassName, strokeWidth
             pathLength={100}
             strokeDasharray="100"
             strokeDashoffset={100 * (1 - p)}
-            style={{ transition: 'stroke-dashoffset 1s linear, stroke 300ms' }}
+            style={{ transition: jump ? 'stroke-dashoffset 450ms cubic-bezier(0.2, 0.8, 0.2, 1), stroke 300ms' : 'stroke 300ms' }}
           />
         )}
       </svg>

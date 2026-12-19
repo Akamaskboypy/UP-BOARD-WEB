@@ -1,22 +1,5 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  signInWithPopup,
-  signInWithCredential,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signOut,
-  User,
-} from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  deleteDoc,
-  onSnapshot,
-  getDocFromServer,
-} from 'firebase/firestore';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import type { User } from 'firebase/auth';
 import {
   BookOpen,
   ChartColumn,
@@ -63,20 +46,13 @@ import {
 import { DEFAULT_COLOR_THEME, isColorTheme } from './themes';
 import SubjectCard from './components/SubjectCard';
 import SubjectSidePanel from './components/SubjectSidePanel';
-import StudyTimerCalendarView, {
-  type StudyTimerCalendarViewProps,
-  formatClockDigits,
-  formatDurationHuman,
-  getLocalDateString,
-} from './components/StudyTimerCalendarView';
-import ShareWithParentsModal from './components/ShareWithParentsModal';
+import type { StudyTimerCalendarViewProps } from './components/StudyTimerCalendarView';
+import { formatClockDigits, formatDurationHuman, getLocalDateString } from './time';
 import ThemeSwitcher from './components/ThemeSwitcher';
-import FocusModeOverlay from './components/FocusModeOverlay';
-import AppSettingsModal from './components/AppSettingsModal';
 import FocusTimerView from './components/FocusTimerView';
 import { BackupData, backupFileName, describeMerge, makeBackupJson, mergeBackup, takeDailySnapshot } from './backup';
 import HomeDashboard from './components/HomeDashboard';
-import StatsOverview from './components/StatsOverview';
+import AppMark from './components/AppMark';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   applySystemBarsTheme,
@@ -92,14 +68,56 @@ import {
   onBackButton,
   setFocusSystemUi,
   StudyApp,
+  hideSplash,
 } from './native';
 import type { NativeAction, NativeTimerSnapshot } from './native';
+import { formatDate } from './format';
 
-// Initialize Firebase
+// Screens that aren't on the first page load in the background after it has drawn
+const loadStatsOverview = () => import('./components/StatsOverview');
+const loadCalendarView = () => import('./components/StudyTimerCalendarView');
+const StatsOverview = lazy(loadStatsOverview);
+const StudyTimerCalendarView = lazy(loadCalendarView);
+const FocusModeOverlay = lazy(() => import('./components/FocusModeOverlay'));
+const AppSettingsModal = lazy(() => import('./components/AppSettingsModal'));
+const ShareWithParentsModal = lazy(() => import('./components/ShareWithParentsModal'));
+
+// Firebase is loaded on demand (see cloud.ts); with the placeholder config the app runs on local storage only
 const isDummyConfig = firebaseConfig.apiKey === 'DUMMY_API_KEY';
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = isDummyConfig ? null : getFirestore(app, firebaseConfig.firestoreDatabaseId);
+type Cloud = typeof import('./cloud');
+let cloud: Cloud | null = null;
+let cloudPromise: Promise<Cloud> | null = null;
+function loadCloud(): Promise<Cloud> {
+  if (!cloudPromise) {
+    cloudPromise = import('./cloud').then(
+      (m) => (cloud = m),
+      (e) => {
+        cloudPromise = null; // let the next attempt try again
+        throw e;
+      }
+    );
+  }
+  return cloudPromise;
+}
+
+// Who was signed in last time, so a returning student sees their saved data at once while Firebase
+// checks the sign-in in the background (it asks Google's servers first, which can take seconds)
+const SIGNED_IN_KEY = 'upboard_signed_in';
+type CachedProfile = { name: string | null; photo: string | null };
+function readCachedProfile(): CachedProfile | null {
+  if (isDummyConfig) return null;
+  try {
+    const raw = localStorage.getItem(SIGNED_IN_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    return {
+      name: typeof v?.name === 'string' ? v.name : null,
+      photo: typeof v?.photo === 'string' && v.photo.startsWith('https://') ? v.photo : null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 enum OperationType {
   CREATE = 'create',
@@ -130,15 +148,16 @@ function logFirestoreError(
   operationType: OperationType,
   path: string | null
 ) {
+  const currentUser = cloud?.auth.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
         })) || [],
     },
@@ -526,6 +545,25 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(isDummyConfig || isParentView);
+  const [cachedProfile] = useState<CachedProfile | null>(() => (isParentView ? null : readCachedProfile()));
+  // Signed in last time and Firebase hasn't answered yet: show the app from local data meanwhile
+  const awaitingKnownUser = !isAuthReady && cachedProfile !== null;
+  const showingLoader = (!isAuthReady && !awaitingKnownUser) || parentViewLoading;
+  useEffect(() => {
+    if (showingLoader) return;
+    hideSplash();
+    // Have the Stats screen ready before it's opened
+    const t = setTimeout(() => {
+      loadStatsOverview();
+      loadCalendarView();
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [showingLoader]);
+  const awaitingKnownUserRef = useRef(awaitingKnownUser);
+  awaitingKnownUserRef.current = awaitingKnownUser;
+  // Changes made in that window are merged into the cloud copy once it arrives
+  const unsyncedLocalEditsRef = useRef(false);
+  const saveWorkspaceRef = useRef<(p: ProgressState, l: StudySessionLog[]) => void>(() => {});
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [syncStatus, setSyncStatus] = useState<{
@@ -676,42 +714,51 @@ export default function App() {
     }
   }, [theme, colorTheme]);
 
-  // Validate connection to Firestore on boot
-  useEffect(() => {
-    if (isDummyConfig || !db) return;
-    async function testConnection() {
-      try {
-        await getDocFromServer(doc(db!, 'test', 'connection'));
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('the client is offline')) {
-          console.error('Please check your Firebase configuration.');
-        }
-      }
-    }
-    testConnection();
-  }, []);
-
   const [avatarImgError, setAvatarImgError] = useState(false);
 
   // Initialize Auth (for student workspace)
   useEffect(() => {
     if (isDummyConfig || isParentView) return;
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      if (!u) {
-        setCloudHydrated(false);
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    loadCloud().then(
+      ({ auth, onAuthStateChanged }) => {
+        if (cancelled) return;
+        unsubscribe = onAuthStateChanged(auth, (u) => {
+          setUser(u);
+          try {
+            if (u) {
+              const photo = u.photoURL || u.providerData?.[0]?.photoURL || null;
+              localStorage.setItem(SIGNED_IN_KEY, JSON.stringify({ name: u.displayName || null, photo }));
+            } else {
+              localStorage.removeItem(SIGNED_IN_KEY);
+            }
+          } catch {
+            // Storage full or blocked: the app just waits for Firebase next time
+          }
+          if (!u) {
+            setCloudHydrated(false);
+          }
+          setAvatarImgError(false);
+          setIsAuthReady(true);
+        });
+      },
+      () => {
+        // Firebase failed to load: show the sign-in screen, whose button tries again
+        if (!cancelled) setIsAuthReady(true);
       }
-      setAvatarImgError(false);
-      setIsAuthReady(true);
-    });
-    return () => unsubscribe();
+    );
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [isParentView]);
 
   // Subscribe to /shared_progress/{token} when in Parent View (no login required)
   useEffect(() => {
     if (!isParentView || !parentRouteToken) return;
 
-    if (isDummyConfig || !db) {
+    if (isDummyConfig) {
       // LocalStorage fallback when running in local/dummy Firebase config
       const savedShared = localStorage.getItem(`upboard_shared_${parentRouteToken}`);
       if (savedShared) {
@@ -733,10 +780,12 @@ export default function App() {
 
     setParentViewLoading(true);
     const sharedPath = `shared_progress/${parentRouteToken}`;
-    const sharedRef = doc(db, 'shared_progress', parentRouteToken);
-
-    const unsubscribe = onSnapshot(
-      sharedRef,
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    loadCloud().then(({ db, doc, onSnapshot }) => {
+      if (cancelled) return;
+      unsubscribe = onSnapshot(
+      doc(db, 'shared_progress', parentRouteToken),
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as SharedProgressDocument;
@@ -754,9 +803,17 @@ export default function App() {
         setParentViewNotFound(true);
         setParentViewLoading(false);
       }
-    );
+      );
+    }, () => {
+      if (cancelled) return;
+      setParentViewNotFound(true);
+      setParentViewLoading(false);
+    });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [isParentView, parentRouteToken]);
 
   const handleGoogleSignIn = async () => {
@@ -764,6 +821,7 @@ export default function App() {
     setIsSigningIn(true);
     setAuthError(null);
     try {
+      const { auth, GoogleAuthProvider, signInWithCredential, signInWithPopup } = await loadCloud();
       if (isNativeApp) {
         // Android app: native Google account picker, then hand the token to Firebase
         const idToken = await nativeGoogleIdToken(firebaseConfig.oAuthClientId);
@@ -802,11 +860,15 @@ export default function App() {
 
   // Sync student's private workspace (`state`, `studyLogs`, `parentShareToken`) with Firestore
   useEffect(() => {
-    if (isDummyConfig || isParentView || !user || !isAuthReady || !db) return;
+    if (isDummyConfig || isParentView || !user || !isAuthReady) return;
 
     setSyncStatus({ status: 'syncing', text: 'Syncing...' });
     const docPath = `artifacts/upboard-checklist/users/${user.uid}/progress/upboard_5subj_tasks`;
-    const docRef = doc(
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    loadCloud().then(({ db, doc, onSnapshot }) => {
+      if (cancelled) return;
+      const docRef = doc(
       db,
       'artifacts',
       'upboard-checklist',
@@ -816,9 +878,28 @@ export default function App() {
       'upboard_5subj_tasks'
     );
 
-    const unsubscribe = onSnapshot(
+      unsubscribe = onSnapshot(
       docRef,
       (snap) => {
+        if (unsyncedLocalEditsRef.current) {
+          // Edits made while the sign-in was being checked: merge them into the cloud copy and save
+          unsyncedLocalEditsRef.current = false;
+          const data = snap.exists() ? snap.data() : {};
+          const merged = mergeBackup(
+            migrateProgress(data.state || {}),
+            Array.isArray(data.studyLogs) ? data.studyLogs : [],
+            { progress: progressRef.current, studyLogs: studyLogsRef.current }
+          );
+          if (typeof data.parentShareToken === 'string' && data.parentShareToken) {
+            setParentShareToken(data.parentShareToken);
+            localStorage.setItem('upboard_parent_token', data.parentShareToken);
+          }
+          setProgress(merged.progress);
+          setStudyLogs(merged.studyLogs);
+          saveWorkspaceRef.current(merged.progress, merged.studyLogs);
+          setCloudHydrated(true);
+          return;
+        }
         if (snap.exists()) {
           const data = snap.data();
           if (data.state) {
@@ -836,7 +917,7 @@ export default function App() {
           }
           setSyncStatus({
             status: 'synced',
-            text: `Synced · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+            text: `Synced · ${formatDate(new Date(), { hour: '2-digit', minute: '2-digit' })}`,
           });
         } else {
           setSyncStatus({ status: 'synced', text: 'Cloud Ready' });
@@ -848,9 +929,15 @@ export default function App() {
         setSyncStatus({ status: 'error', text: 'Sync failed' });
         setCloudHydrated(true);
       }
-    );
+      );
+    }, () => {
+      if (!cancelled) setSyncStatus({ status: 'error', text: 'Sync failed' });
+    });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [user, isAuthReady, isParentView]);
 
   // Background sync helper for shared_progress/{token}
@@ -866,9 +953,10 @@ export default function App() {
 
       localStorage.setItem(`upboard_shared_${activeToken}`, JSON.stringify(payload));
 
-      if (isDummyConfig || !user || !isAuthReady || !db) return;
+      if (isDummyConfig || !user || !isAuthReady) return;
       const sharedPath = `shared_progress/${activeToken}`;
       try {
+        const { db, doc, setDoc } = await loadCloud();
         await setDoc(doc(db, 'shared_progress', activeToken), payload);
       } catch (e) {
         logFirestoreError(e, OperationType.WRITE, sharedPath);
@@ -913,14 +1001,19 @@ export default function App() {
         }
         setSyncStatus({
           status: 'synced',
-          text: `Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+          text: `Saved · ${formatDate(new Date(), { hour: '2-digit', minute: '2-digit' })}`,
         });
         return;
       }
-      if (!user || !isAuthReady || !db) return;
+      if (!user || !isAuthReady) {
+        // Saved on this device; sent to the cloud once the sign-in check finishes
+        if (awaitingKnownUserRef.current) unsyncedLocalEditsRef.current = true;
+        return;
+      }
       setSyncStatus({ status: 'syncing', text: 'Saving...' });
       const docPath = `artifacts/upboard-checklist/users/${user.uid}/progress/upboard_5subj_tasks`;
       try {
+        const { db, doc, setDoc } = await loadCloud();
         const docRef = doc(
           db,
           'artifacts',
@@ -946,7 +1039,7 @@ export default function App() {
         }
         setSyncStatus({
           status: 'synced',
-          text: `Synced · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+          text: `Synced · ${formatDate(new Date(), { hour: '2-digit', minute: '2-digit' })}`,
         });
       } catch (e) {
         logFirestoreError(e, OperationType.WRITE, docPath);
@@ -955,6 +1048,7 @@ export default function App() {
     },
     [user, isAuthReady, isParentView, syncSharedProgressInBackground]
   );
+  saveWorkspaceRef.current = saveWorkspaceToCloud;
 
   // Generate a new secret parent link or reset/delete the existing one
   const handleGenerateOrResetParentLink = useCallback(async () => {
@@ -967,9 +1061,10 @@ export default function App() {
       // 1. Delete old shared_progress document so the old link immediately stops working
       if (oldToken) {
         localStorage.removeItem(`upboard_shared_${oldToken}`);
-        if (!isDummyConfig && user && db) {
+        if (!isDummyConfig && user) {
           const oldPath = `shared_progress/${oldToken}`;
           try {
+            const { db, doc, deleteDoc } = await loadCloud();
             await deleteDoc(doc(db, 'shared_progress', oldToken));
           } catch (e) {
             logFirestoreError(e, OperationType.DELETE, oldPath);
@@ -1238,15 +1333,21 @@ export default function App() {
     );
   }, [isParentView, cloudHydrated, pendingCloseLog, appendStudyLog]);
 
-  // Wall-clock 250ms tick interval for drift-free Pomodoro & Stopwatch tracking
+  // Wall-clock tick, timed to land just after each whole second of the run: the clock only shows
+  // whole seconds, so re-rendering more often than once a second would only burn battery
   useEffect(() => {
-    if (!isRunning || isParentView) return;
-    const interval = setInterval(() => {
-      const now = Date.now();
-      setTickNowMs(now);
-    }, 250);
-    return () => clearInterval(interval);
-  }, [isRunning, isParentView]);
+    if (!isRunning || isParentView || !runStartedAtMs) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const intoSecond = (Date.now() - runStartedAtMs) % 1000;
+      timeout = setTimeout(() => {
+        setTickNowMs(Date.now());
+        schedule();
+      }, 1000 - intoSecond + 15);
+    };
+    schedule();
+    return () => clearTimeout(timeout);
+  }, [isRunning, isParentView, runStartedAtMs]);
 
   // Detect automatic Pomodoro countdown completion
   useEffect(() => {
@@ -1818,7 +1919,7 @@ export default function App() {
   };
 
   // Loading State
-  if (!isAuthReady || parentViewLoading) {
+  if (showingLoader) {
     return (
       <div className="min-h-app bg-(--bg-canvas) flex flex-col items-center justify-center gap-3 p-6">
         <div className="w-6 h-6 border-2 border-slate-300 dark:border-slate-700 pitch:border-zinc-800 border-t-slate-900 dark:border-t-slate-100 rounded-full animate-spin" />
@@ -1850,13 +1951,13 @@ export default function App() {
   }
 
   // Academic SaaS Sign-In Gate (only for Student Workspace when Firebase Auth is active)
-  if (!isParentView && !isDummyConfig && !user) {
+  if (!isParentView && !isDummyConfig && !user && !awaitingKnownUser) {
     return (
       <div className="min-h-app bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col justify-between p-6 md:p-10">
         {/* Top Bar */}
         <header className="flex items-center justify-between gap-4 max-w-6xl w-full mx-auto">
           <div className="flex items-center gap-2.5">
-            <BookOpen className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+            <AppMark className="w-7 h-7 rounded-lg" />
             <span className="font-display font-bold text-base tracking-tight whitespace-nowrap shrink-0">
               UP Board Class 12
             </span>
@@ -1955,25 +2056,30 @@ export default function App() {
       : isParentView
       ? 'Study calendar'
       : 'Stats & calendar';
+  const profileName = user ? user.displayName : awaitingKnownUser ? cachedProfile?.name : null;
   const avatarUrl =
-    !isParentView && !avatarImgError ? user?.photoURL || user?.providerData?.[0]?.photoURL || '' : '';
-  const firstName = !isParentView ? (user?.displayName || '').trim().split(/\s+/)[0] || null : null;
+    !isParentView && !avatarImgError
+      ? (user ? user.photoURL || user.providerData?.[0]?.photoURL : awaitingKnownUser ? cachedProfile?.photo : '') || ''
+      : '';
+  const firstName = !isParentView ? (profileName || '').trim().split(/\s+/)[0] || null : null;
 
   const renderAvatar = (size: string) =>
     avatarUrl ? (
       <img
         src={avatarUrl}
-        alt={user?.displayName || 'Your profile'}
+        alt={profileName || 'Your profile'}
         referrerPolicy="no-referrer"
         onError={() => setAvatarImgError(true)}
         className={`${size} rounded-full object-cover border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 shrink-0`}
       />
-    ) : (
+    ) : firstName ? (
       <div
         className={`${size} rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 flex items-center justify-center font-display font-bold text-sm shrink-0`}
       >
-        {firstName ? firstName.charAt(0).toUpperCase() : <BookOpen className="w-4 h-4" />}
+        {firstName.charAt(0).toUpperCase()}
       </div>
+    ) : (
+      <AppMark className={`${size} rounded-xl shrink-0`} />
     );
 
   const renderNavButton = (t: (typeof navTabs)[number]) => {
@@ -1985,10 +2091,10 @@ export default function App() {
         type="button"
         onClick={() => setWorkspaceView(t.id)}
         aria-current={active ? 'page' : undefined}
-        className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium cursor-pointer group select-none"
+        className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium cursor-pointer group select-none press"
       >
         <span
-          className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors ${
+          className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${
             active
               ? 'bg-(--nav-active-bg) text-(--nav-active-fg)'
               : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900'
@@ -2085,7 +2191,7 @@ export default function App() {
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar: page title on the left, timer, sharing and settings on the right */}
-        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 bg-white/90 dark:bg-(--bg-chrome)/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
+        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 bg-white dark:bg-(--bg-chrome) pitch:bg-black border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="lg:hidden">{renderAvatar('w-8 h-8')}</div>
             <div className="min-w-0">
@@ -2105,7 +2211,7 @@ export default function App() {
                   <span className="truncate">
                     Parent view · read-only
                     {parentLastUpdated
-                      ? ` · updated ${new Date(parentLastUpdated).toLocaleString([], {
+                      ? ` · updated ${formatDate(new Date(parentLastUpdated), {
                           month: 'short',
                           day: 'numeric',
                           hour: '2-digit',
@@ -2230,7 +2336,7 @@ export default function App() {
 
         {/* Full-screen Focus Mode + App Settings */}
         {!isParentView && (
-          <>
+          <Suspense fallback={null}>
             <FocusModeOverlay
               open={focusModeOpen}
               onClose={() => setFocusModeOpen(false)}
@@ -2285,30 +2391,32 @@ export default function App() {
                     ? () => {
                         setSettingsOpen(false);
                         nativeGoogleSignOut();
-                        signOut(auth);
+                        loadCloud().then(({ auth, signOut }) => signOut(auth));
                       }
                     : undefined,
               }}
             />
-          </>
+          </Suspense>
         )}
 
         {/* Share with Parents Popup Modal */}
         {!isParentView && (
-          <ShareWithParentsModal
-            isOpen={isShareModalOpen}
-            onClose={() => setIsShareModalOpen(false)}
-            shareToken={parentShareToken}
-            isBusy={isUpdatingShareLink}
-            onGenerateOrResetLink={handleGenerateOrResetParentLink}
-          />
+          <Suspense fallback={null}>
+            <ShareWithParentsModal
+              isOpen={isShareModalOpen}
+              onClose={() => setIsShareModalOpen(false)}
+              shareToken={parentShareToken}
+              isBusy={isUpdatingShareLink}
+              onGenerateOrResetLink={handleGenerateOrResetParentLink}
+            />
+          </Suspense>
         )}
 
         {/* Subject switcher on the Subjects tab */}
         {workspaceView === 'curriculum' && (
           <nav
             aria-label="Subjects"
-            className="sticky top-safe-14 z-20 bg-white/90 dark:bg-(--bg-chrome)/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+            className="sticky top-safe-14 z-20 bg-white dark:bg-(--bg-chrome) pitch:bg-black border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
           >
             <div className="flex items-center gap-2 px-4 md:px-6 lg:px-8 py-2.5 overflow-x-auto [scrollbar-width:none]">
               {SUBJECTS.map((subj) => {
@@ -2321,7 +2429,7 @@ export default function App() {
                     type="button"
                     onClick={() => handleSelectSubject(subj.id)}
                     aria-pressed={active}
-                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${
+                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium press cursor-pointer ${
                       active
                         ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950 border-transparent'
                         : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -2339,7 +2447,10 @@ export default function App() {
           </nav>
         )}
 
-        <main className="flex-1 px-4 pt-4 md:px-6 md:pt-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto space-y-6">
+        <main
+          key={workspaceView}
+          className="flex-1 px-4 pt-4 md:px-6 md:pt-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto space-y-6 animate-enter"
+        >
           {/* Saved-on-Close Session Confirmation Banner */}
           {!isParentView && timerRecoveryNotice && (
             <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-emerald-300/80 dark:border-emerald-800/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
@@ -2399,16 +2510,18 @@ export default function App() {
           ) : workspaceView === 'timer' && !isParentView ? (
             <FocusTimerView {...timerViewProps} progress={progress} onOpenFocusMode={() => setFocusModeOpen(true)} />
           ) : workspaceView === 'stats' ? (
-            <div className="space-y-6">
-              <StatsOverview
-                isDark={isDark}
-                studyLogs={studyLogs}
-                globalStats={globalStats}
-                getSubjectProgress={getSubjectProgress}
-                onOpenSubject={handleSelectSubject}
-              />
-              <StudyTimerCalendarView {...timerViewProps} section="stats" />
-            </div>
+            <Suspense fallback={<div className="min-h-[60vh]" />}>
+              <div className="space-y-6">
+                <StatsOverview
+                  isDark={isDark}
+                  studyLogs={studyLogs}
+                  globalStats={globalStats}
+                  getSubjectProgress={getSubjectProgress}
+                  onOpenSubject={handleSelectSubject}
+                />
+                <StudyTimerCalendarView {...timerViewProps} section="stats" />
+              </div>
+            </Suspense>
           ) : (
             <>
               {/* Subject Header & Telemetry Summary */}
@@ -2424,7 +2537,7 @@ export default function App() {
                     <span aria-hidden="true">·</span>
                     <span className="font-semibold" style={{ color: activeAccent }}>
                       Exam{' '}
-                      {new Date(`${currentSubject.examDate}T12:00:00`).toLocaleDateString([], {
+                      {formatDate(new Date(`${currentSubject.examDate}T12:00:00`), {
                         weekday: 'short',
                         day: 'numeric',
                         month: 'short',
@@ -2665,7 +2778,7 @@ export default function App() {
       {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
       <nav
         aria-label="Main"
-        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-white/95 dark:bg-(--bg-chrome)/95 pitch:bg-black/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-white dark:bg-(--bg-chrome) pitch:bg-black border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
       >
         <div
           className="grid max-w-xl mx-auto px-2 pt-1.5 pb-1"

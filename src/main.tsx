@@ -6,7 +6,7 @@ import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
-import { isNativeApp } from './native';
+import { hideSplash, isNativeApp } from './native';
 
 // The Android app ships its files inside the APK, so the website's offline service worker is not needed there
 if (!isNativeApp) {
@@ -27,3 +27,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// App hides the launch splash once it has drawn; never leave it up longer than this
+setTimeout(hideSplash, 3000);

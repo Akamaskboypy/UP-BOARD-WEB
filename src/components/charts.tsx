@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { SUBJECTS } from '../constants';
 import type { StudySessionLog, SubjectCode } from '../types';
-import { formatDurationHuman, getLocalDateString } from './StudyTimerCalendarView';
+import { formatDurationHuman, getLocalDateString } from '../time';
+import { formatDate } from '../format';
 
 /** Circular progress ring. `value` is 0–1. */
 export function ProgressRing({
@@ -86,7 +87,7 @@ export function lastDaysTotals(logs: StudySessionLog[], days: number, extraToday
     const date = getLocalDateString(d);
     const entry: DayTotals = {
       date,
-      label: d.toLocaleDateString([], { weekday: 'short' }),
+      label: formatDate(d, { weekday: 'short' }),
       isToday: date === todayStr,
       totalSeconds: 0,
       bySubject: { phy: 0, chem: 0, math: 0, eng: 0, hin: 0 },

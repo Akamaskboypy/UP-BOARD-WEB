@@ -10,9 +10,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="UP Board" />
-    <link rel="icon" type="image/png" href="/upboardlogo.png" />
-    <link rel="shortcut icon" type="image/png" href="/upboardlogo.png" />
-    <link rel="apple-touch-icon" href="/upboardlogo.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>UP Board Class 12</title>
     <script>
       // Apply the saved theme before the first paint, so the page doesn't flash the wrong colours
@@ -25,6 +25,12 @@
         var c = localStorage.getItem('upboard_color_theme');
         if (c && c !== 'classic') r.setAttribute('data-theme', c);
       } catch (e) {}
+      // Android app: if the app's script fails to start, still take the launch splash down
+      window.__splashFallback = setTimeout(function () {
+        try {
+          window.Capacitor && window.Capacitor.nativePromise('SplashScreen', 'hide', {});
+        } catch (e) {}
+      }, 5000);
     </script>
   </head>
   <body>

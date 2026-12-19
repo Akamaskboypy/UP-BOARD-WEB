@@ -6,6 +6,7 @@ import type { ColorTheme, ThemeMode } from '../types';
 import { ensureNotificationPermission, isNativeApp, StudyApp } from '../native';
 import { BackupData, Snapshot, loadSnapshots, localDay, parseBackup } from '../backup';
 import { SUBJECTS, subjectStages } from '../constants';
+import { formatDate } from '../format';
 
 interface AppSettingsModalProps {
   isOpen: boolean;
@@ -41,10 +42,10 @@ function snapshotLabel(s: Snapshot): string {
   yesterday.setDate(yesterday.getDate() - 1);
   if (s.date === localDay()) {
     const t = new Date(s.savedAt);
-    return `Today, ${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    return `Today, ${formatDate(t, { hour: 'numeric', minute: '2-digit' })}`;
   }
   if (s.date === localDay(yesterday)) return 'Yesterday';
-  return new Date(`${s.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return formatDate(new Date(`${s.date}T12:00:00`), { weekday: 'short', month: 'short', day: 'numeric' }, 'en-US');
 }
 
 function snapshotSummary(s: Snapshot): string {
@@ -155,12 +156,12 @@ export default function AppSettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={onClose} />
+      <div className="fixed inset-0 bg-slate-950/60 animate-fade-in" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-settings-title"
-        className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-6"
+        className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain animate-pop-in bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-6"
       >
         <div className="flex items-start justify-between gap-3">
           <h2

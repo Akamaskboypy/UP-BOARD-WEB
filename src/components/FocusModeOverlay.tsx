@@ -83,7 +83,7 @@ export default function FocusModeOverlay({
       role="dialog"
       aria-modal="true"
       aria-label="Focus mode"
-      className="fixed inset-0 z-[60] bg-(--focus-bg) text-slate-100 flex flex-col select-none pt-safe pb-safe"
+      className="fixed inset-0 z-[60] bg-(--focus-bg) text-slate-100 flex flex-col select-none pt-safe pb-safe animate-fade-in"
     >
       <div className="flex items-center justify-between gap-4 px-6 pt-5">
         <div className="text-xs font-mono uppercase tracking-[0.2em] text-slate-500">{todayLabel}</div>

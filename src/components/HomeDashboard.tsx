@@ -14,7 +14,8 @@ import { SUBJECTS, SubjectConfig, chapterKey, daysUntil, subjectStages, unitLabe
 import { REVISION_DAYS, examPlans, paceLabel } from '../plan';
 import type { ProgressState, StudySessionLog, SubjectCode } from '../types';
 import { ProgressRing, SubjectLegend, WeekChart, computeStreak } from './charts';
-import { formatDurationHuman, getLocalDateString } from './StudyTimerCalendarView';
+import { formatDurationHuman, getLocalDateString } from '../time';
+import { formatDate } from '../format';
 
 export interface SubjectSummary {
   n: number;
@@ -104,8 +105,8 @@ export default function HomeDashboard({
   const plans = useMemo(() => examPlans(progress), [progress]);
   const nextExam = plans.find((p) => p.daysLeft >= 0) || null;
   const examDay = (date: string) =>
-    new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const monthDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    formatDate(new Date(`${date}T12:00:00`), { weekday: 'short', month: 'short', day: 'numeric' }, 'en-US');
+  const monthDay = (d: Date) => formatDate(d, { month: 'short', day: 'numeric' }, 'en-US');
   const totalPerDay = plans.filter((p) => p.daysLeft >= 0).reduce((a, p) => a + p.perDay, 0);
 
   // Chapters done / revised / practised across every subject
@@ -182,7 +183,7 @@ export default function HomeDashboard({
     y.setDate(y.getDate() - 1);
     if (date === today) return 'Today';
     if (date === getLocalDateString(y)) return 'Yesterday';
-    return new Date(`${date}T12:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
+    return formatDate(new Date(`${date}T12:00:00`), { day: 'numeric', month: 'short' });
   };
 
   const recentList =
@@ -224,7 +225,7 @@ export default function HomeDashboard({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-sm text-slate-500 dark:text-slate-400">
-            {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+            {formatDate(now, { weekday: 'long', day: 'numeric', month: 'long' })}
           </div>
           <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {readOnly ? 'Study progress' : `${greeting(now.getHours())}${firstName ? `, ${firstName}` : ''}`}
@@ -241,7 +242,7 @@ export default function HomeDashboard({
       {/* Today · exam countdown · readiness */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
         <section className={`${card} p-5 sm:col-span-2 lg:col-span-5 flex items-center gap-5`}>
-          <ProgressRing value={todaySeconds / goalSeconds} size={124} stroke={11} color={todayAccent}>
+          <ProgressRing value={(Math.floor(todaySeconds / 60) * 60) / goalSeconds} size={124} stroke={11} color={todayAccent}>
             <span className="font-display text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {formatDurationHuman(todaySeconds)}
             </span>
@@ -569,7 +570,7 @@ export default function HomeDashboard({
                 key={s.id}
                 type="button"
                 onClick={() => onOpenSubject(s.id)}
-                className={`${card} p-4 text-left flex flex-col gap-3 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer`}
+                className={`${card} p-4 text-left flex flex-col gap-3 hover:shadow-md hover:-translate-y-0.5 transition-[box-shadow,translate,scale] active:scale-[0.98] cursor-pointer`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <ProgressRing value={st.pct / 100} size={52} stroke={6} color={accent}>

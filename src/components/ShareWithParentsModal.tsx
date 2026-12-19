@@ -70,7 +70,7 @@ export default function ShareWithParentsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+        className="fixed inset-0 bg-slate-950/60 animate-fade-in"
         onClick={onClose}
       />
 
@@ -79,7 +79,7 @@ export default function ShareWithParentsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-parents-title"
-        className="relative z-10 w-full max-w-md bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-5"
+        className="relative z-10 w-full max-w-md animate-pop-in bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-5"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">

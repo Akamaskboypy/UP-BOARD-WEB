@@ -14,7 +14,10 @@ const config: CapacitorConfig = {
       initialViewportFitValueHint: 'cover',
     },
     SplashScreen: {
-      launchShowDuration: 600,
+      // The page hides the splash itself as soon as it has drawn (src/main.tsx), so there is no fixed wait
+      launchAutoHide: false,
+      launchShowDuration: 4000,
+      launchFadeOutDuration: 150,
       backgroundColor: '#0B0F17',
       showSpinner: false,
     },
