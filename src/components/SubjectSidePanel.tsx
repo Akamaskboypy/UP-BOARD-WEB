@@ -1,4 +1,4 @@
-import { ArrowUpRight, CalendarClock, Layers } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { SubjectConfig, unitLabel, unitProgress } from '../constants';
 import { REVISION_DAYS, paceLabel, shortDate, subjectPlan } from '../plan';
 import { ProgressState } from '../types';
@@ -10,8 +10,7 @@ interface SubjectSidePanelProps {
   onJumpToUnit: (unitIdx: number) => void;
 }
 
-const panel =
-  'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4';
+const panel = 'card p-5';
 
 interface Group {
   name: string;
@@ -85,13 +84,10 @@ export default function SubjectSidePanel({ subject, progress, accentColor, onJum
   else paceText = `Revision week. ${plan.left} left: ${paceLabel(plan.perDay)} gets them done before the exam.`;
 
   return (
-    <aside className="space-y-4">
+    <aside className="space-y-3">
       <section className={panel}>
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <CalendarClock className="w-3.5 h-3.5 text-slate-400" />
-            <span>Exam plan</span>
-          </div>
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">Exam plan</h3>
           <span className="text-xs text-slate-500 dark:text-slate-400">{shortDate(examDate)}</span>
         </div>
 
@@ -117,10 +113,10 @@ export default function SubjectSidePanel({ subject, progress, accentColor, onJum
           <button
             type="button"
             onClick={() => onJumpToUnit(next.idx)}
-            className="mt-3 -mx-4 -mb-4 w-[calc(100%+2rem)] px-4 py-3 border-t border-slate-100 dark:border-slate-800 pitch:border-zinc-900 rounded-b-lg text-left flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 pitch:hover:bg-zinc-900/60 transition-colors group cursor-pointer"
+            className="mt-4 -mx-5 -mb-5 w-[calc(100%+2.5rem)] px-5 py-3.5 border-t border-(--line) rounded-b-[1.25rem] text-left flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 pitch:hover:bg-zinc-900/60 transition-colors group cursor-pointer"
           >
             <div className="min-w-0">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Most marks still open</div>
+              <div className="text-[11px] font-semibold text-(--a-text)">Most marks still open</div>
               <div className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
                 {unitLabel(next.d, next.idx)}
               </div>
@@ -129,8 +125,8 @@ export default function SubjectSidePanel({ subject, progress, accentColor, onJum
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm font-mono tabular-nums font-semibold" style={{ color: accentColor }}>
-                {next.d.marks}M
+              <span className="text-sm tabular-nums font-semibold" style={{ color: accentColor }}>
+                {next.d.marks} marks
               </span>
               <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
             </div>
@@ -140,22 +136,19 @@ export default function SubjectSidePanel({ subject, progress, accentColor, onJum
 
       {groups.length > 0 && (
         <section className={panel}>
-          <div className="flex items-center gap-1.5 mb-3">
-            <Layers className="w-3.5 h-3.5 text-slate-400" />
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">Marks by section</h3>
-          </div>
+          <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100 mb-3">Marks by section</h3>
           <div className="space-y-3">
             {groups.map((g) => {
               const pct = g.totalMarks > 0 ? (g.doneMarks / g.totalMarks) * 100 : 0;
               return (
                 <div key={g.name} className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-700 dark:text-slate-300 truncate">{g.name}</span>
-                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{g.name}</span>
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                       {g.doneMarks}/{g.totalMarks}M · {g.doneCh}/{g.totalCh} ch
                     </span>
                   </div>
-                  <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden">
+                  <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden">
                     <div
                       className="h-full transition-[width] duration-200 rounded-full"
                       style={{ width: `${pct}%`, backgroundColor: accentColor }}

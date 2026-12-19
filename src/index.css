@@ -5,9 +5,9 @@
 @custom-variant pitch (&:is(.pitch, .pitch *));
 
 @theme {
+  /* One family for everything; numbers use its tabular figures (tabular-nums) so they don't jiggle */
   --font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'DM Sans Variable', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 
   /* Motion: short, and only opacity/transform, which the GPU animates without re-laying out the page */
   --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -56,25 +56,43 @@ html {
   }
 }
 
+/* Surfaces and the accent. The accent palette (--accent*) comes from the colour theme in themes.css. */
 :root {
   --bg-canvas: var(--t-canvas);
   --bg-surface: #FFFFFF;
-  --bg-chrome: #FFFFFF;
+  /* The top bar and side rail sit on the page colour, divided by a hairline */
+  --bg-chrome: var(--t-canvas);
   --bg-inset: var(--color-slate-50);
   --focus-bg: var(--t-focus);
   --text-primary: var(--color-slate-900);
-  --nav-active-bg: var(--color-slate-900);
-  --nav-active-fg: #FFFFFF;
+  --line: color-mix(in oklab, var(--color-slate-200) 80%, transparent);
+  --card-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 6px 20px -8px rgb(15 23 42 / 0.08);
+  --a: var(--accent);
+  --a-hover: var(--accent-hover);
+  --a-fg: #FFFFFF;
+  --a-text: var(--accent-text);
+  --a-soft: color-mix(in oklab, var(--accent) 10%, transparent);
+  --a-glow: color-mix(in oklab, var(--accent) 45%, transparent);
+  --nav-active-bg: color-mix(in oklab, var(--accent) 13%, transparent);
+  --nav-active-fg: var(--accent-text);
 }
 
 .dark {
   --bg-canvas: var(--t-canvas-dark);
   --bg-surface: var(--t-surface-dark);
-  --bg-chrome: var(--t-surface-dark);
-  --bg-inset: var(--color-slate-900);
+  --bg-chrome: var(--t-canvas-dark);
+  --bg-inset: color-mix(in oklab, var(--color-slate-800) 45%, var(--t-surface-dark));
   --text-primary: var(--color-slate-50);
-  --nav-active-bg: #FFFFFF;
-  --nav-active-fg: var(--color-slate-950);
+  --line: color-mix(in oklab, var(--color-slate-700) 38%, transparent);
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --a: var(--accent-dark);
+  --a-hover: var(--accent-dark-hover);
+  --a-fg: var(--accent-dark-fg);
+  --a-text: var(--accent-dark-text);
+  --a-soft: color-mix(in oklab, var(--accent-dark) 16%, transparent);
+  --a-glow: color-mix(in oklab, var(--accent-dark) 35%, transparent);
+  --nav-active-bg: color-mix(in oklab, var(--accent-dark) 20%, transparent);
+  --nav-active-fg: var(--accent-dark-text);
 }
 
 .pitch {
@@ -83,17 +101,27 @@ html {
   --bg-chrome: #000000;
   --bg-inset: var(--t-inset-pitch);
   --text-primary: var(--color-zinc-50);
-  --nav-active-bg: var(--color-zinc-100);
+  --line: color-mix(in oklab, var(--color-zinc-800) 60%, transparent);
+  --card-shadow: none;
 }
 
-/* Colour themes with an accent (all but Classic and Graphite) show it on the selected tab */
-[data-theme]:not([data-theme='graphite']) {
-  --nav-active-bg: var(--color-blue-600);
-  --nav-active-fg: #FFFFFF;
+/* A card: the one surface style every screen uses */
+@utility card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  box-shadow: var(--card-shadow);
 }
-[data-theme]:not([data-theme='graphite']).dark {
-  --nav-active-bg: var(--color-blue-400);
-  --nav-active-fg: var(--color-slate-950);
+
+/* The main call to action: the accent with a soft sheen and glow */
+@utility btn-accent {
+  color: var(--a-fg);
+  background-color: var(--a);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 6px 18px -8px var(--a-glow);
+  &:hover:not(:disabled) {
+    background-color: var(--a-hover);
+  }
 }
 
 /* ===============================================================
@@ -112,7 +140,7 @@ html {
 /* Below lg the tab bar sits at the bottom, so the navigation bar strip matches it */
 @media (max-width: 1023.98px) {
   :root {
-    --bar-bottom: var(--bg-chrome);
+    --bar-bottom: var(--bg-surface);
   }
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Download, History, LayoutGrid, LogOut, Settings, Share2, Upload, X } from 'lucide-react';
+import { Bell, BellOff, Download, History, LayoutGrid, LogOut, Share2, Upload, X } from 'lucide-react';
 import ThemeSwitcher from './ThemeSwitcher';
 import ColorThemePicker from './ColorThemePicker';
 import type { ColorTheme, ThemeMode } from '../types';
@@ -83,6 +83,15 @@ export default function AppSettingsModal({
   }, [isOpen]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
     if (!isOpen || !isNativeApp) return;
     StudyApp.getDailyReminder()
       .then((r) => {
@@ -122,9 +131,9 @@ export default function AppSettingsModal({
     setTimeout(() => setSaved(false), 1500);
   };
 
-  const sectionTitle = 'text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400';
+  const sectionTitle = 'text-xs font-semibold text-slate-500 dark:text-slate-400';
   const outlineButton =
-    'px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-default';
+  'press h-9 px-3.5 rounded-full border border-(--line) text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50';
 
   const saveBackup = async () => {
     setBackupBusy(true);
@@ -161,21 +170,20 @@ export default function AppSettingsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-settings-title"
-        className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain animate-pop-in bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-6"
+        className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain animate-pop-in bg-(--bg-surface) border border-(--line) rounded-[1.75rem] p-6 shadow-2xl space-y-6 [&>section]:border-t [&>section]:border-(--line) [&>section]:pt-6"
       >
         <div className="flex items-start justify-between gap-3">
           <h2
             id="app-settings-title"
             className="font-display text-lg font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-2"
           >
-            <Settings className="w-5 h-5 text-slate-500" />
             Settings
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="p-2 -m-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="w-9 h-9 -m-1 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -189,17 +197,11 @@ export default function AppSettingsModal({
                 <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{account.name}</div>
               )}
               {account.email && (
-                <div className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">{account.email}</div>
+                <div className="text-xs tabular-nums text-slate-500 dark:text-slate-400 truncate">{account.email}</div>
               )}
               <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    account.syncStatus === 'syncing' || account.syncStatus === 'connecting'
-                      ? 'bg-amber-500 animate-pulse'
-                      : account.syncStatus === 'synced'
-                      ? 'bg-emerald-500'
-                      : 'bg-red-500'
-                  }`}
+                  className={`w-2 h-2 rounded-full shrink-0 ${ account.syncStatus === 'syncing' || account.syncStatus === 'connecting' ? 'bg-amber-500 animate-pulse' : account.syncStatus === 'synced' ? 'bg-emerald-500' : 'bg-red-500' }`}
                 />
                 <span className="truncate">{account.syncText}</span>
               </div>
@@ -208,7 +210,7 @@ export default function AppSettingsModal({
               <button
                 type="button"
                 onClick={account.onSignOut}
-                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className={outlineButton}
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign out
@@ -221,7 +223,7 @@ export default function AppSettingsModal({
           <div className={sectionTitle}>Theme</div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-slate-700 dark:text-slate-200">Mode</span>
-            <ThemeSwitcher theme={theme} onChangeTheme={onChangeTheme} />
+            <ThemeSwitcher theme={theme} onChangeTheme={onChangeTheme} showLabels />
           </div>
           <div className="space-y-2">
             <span className="text-sm text-slate-700 dark:text-slate-200">Colour</span>
@@ -238,9 +240,9 @@ export default function AppSettingsModal({
             <button
               type="button"
               onClick={onOpenShare}
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              className={outlineButton}
             >
-              <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <Share2 className="w-3.5 h-3.5 text-(--a-text)" />
               Share with parents
             </button>
           </div>
@@ -254,11 +256,11 @@ export default function AppSettingsModal({
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={saveBackup} disabled={backupBusy} className={outlineButton}>
-              <Download className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <Download className="w-3.5 h-3.5 text-(--a-text)" />
               Save backup file
             </button>
             <button type="button" onClick={() => fileInputRef.current?.click()} className={outlineButton}>
-              <Upload className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <Upload className="w-3.5 h-3.5 text-(--a-text)" />
               Restore from file
             </button>
             <input
@@ -278,9 +280,7 @@ export default function AppSettingsModal({
           {backupMsg && (
             <p
               role="status"
-              className={`text-xs ${
-                backupMsg.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
-              }`}
+              className={`text-xs ${ backupMsg.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400' }`}
             >
               {backupMsg.text}
             </p>
@@ -309,7 +309,7 @@ export default function AppSettingsModal({
                       type="button"
                       onClick={() => setBackupMsg({ text: backup.onRestore(snap) })}
                       aria-label={`Restore the copy from ${snapshotLabel(snap)}`}
-                      className="px-2.5 py-1.5 rounded-md text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer shrink-0"
+                      className="press h-8 px-3 rounded-full text-xs font-semibold text-(--a-text) hover:bg-(--a-soft) cursor-pointer shrink-0"
                     >
                       Restore
                     </button>
@@ -335,7 +335,7 @@ export default function AppSettingsModal({
                     setReminderEnabled(e.target.checked);
                     saveReminder(e.target.checked, reminderTime);
                   }}
-                  className="w-5 h-5 accent-blue-600 shrink-0"
+                  className="w-5 h-5 accent-(--a) shrink-0"
                 />
               </label>
               <label className="flex items-center justify-between gap-4">
@@ -370,7 +370,7 @@ export default function AppSettingsModal({
                   <button
                     type="button"
                     onClick={async () => setNotifState((await ensureNotificationPermission()) ? 'granted' : 'denied')}
-                    className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-medium cursor-pointer"
+                    className="btn-accent press h-9 px-4 rounded-full text-sm font-semibold cursor-pointer"
                   >
                     Allow notifications
                   </button>
@@ -395,11 +395,7 @@ export default function AppSettingsModal({
                   <button
                     type="button"
                     onClick={() => StudyApp.openLiveUpdateSettings().catch(() => {})}
-                    className={`px-3 py-2 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
-                      liveUpdates.allowed
-                        ? 'border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-                        : 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
-                    }`}
+                    className={`px-3 py-2 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${ liveUpdates.allowed ? 'border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800' : 'bg-slate-900 dark:bg-white text-white dark:text-slate-950' }`}
                   >
                     {liveUpdates.allowed ? 'Settings' : 'Turn on'}
                   </button>

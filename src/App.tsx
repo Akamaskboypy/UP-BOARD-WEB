@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense, type CSSProperties } from 'react';
 import type { User } from 'firebase/auth';
 import {
   BookOpen,
+  CalendarDays,
   ChartColumn,
   House,
   Check,
@@ -43,7 +44,9 @@ import {
   ThemeMode,
   TimerMode,
 } from './types';
-import { DEFAULT_COLOR_THEME, isColorTheme } from './themes';
+import { DEFAULT_COLOR_THEME, savedColorTheme } from './themes';
+
+const THEMES_V2_KEY = 'upboard_themes_v2';
 import SubjectCard from './components/SubjectCard';
 import SubjectSidePanel from './components/SubjectSidePanel';
 import type { StudyTimerCalendarViewProps } from './components/StudyTimerCalendarView';
@@ -52,6 +55,7 @@ import ThemeSwitcher from './components/ThemeSwitcher';
 import FocusTimerView from './components/FocusTimerView';
 import { BackupData, backupFileName, describeMerge, makeBackupJson, mergeBackup, takeDailySnapshot } from './backup';
 import HomeDashboard from './components/HomeDashboard';
+import { ProgressRing } from './components/charts';
 import AppMark from './components/AppMark';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
@@ -592,8 +596,14 @@ export default function App() {
   const isDark = theme !== 'light';
   const [colorTheme, setColorTheme] = useState<ColorTheme>(() => {
     try {
-      const saved = localStorage.getItem('upboard_color_theme');
-      if (isColorTheme(saved)) return saved;
+      const raw = localStorage.getItem('upboard_color_theme');
+      // 1.0.13 redesigned the themes: the old default (Blue, now still in Settings) moves to Phoenix once
+      if (localStorage.getItem(THEMES_V2_KEY) !== '1') {
+        localStorage.setItem(THEMES_V2_KEY, '1');
+        if (raw === null || raw === 'classic') return DEFAULT_COLOR_THEME;
+      }
+      const saved = savedColorTheme(raw);
+      if (saved) return saved;
     } catch {
       // Ignore storage errors
     }
@@ -690,7 +700,8 @@ export default function App() {
     } else {
       root.classList.remove('pitch');
     }
-    if (colorTheme === DEFAULT_COLOR_THEME) {
+    if (colorTheme === 'classic') {
+      // Blue uses Tailwind's own palette, the :root defaults in themes.css
       delete root.dataset.theme;
     } else {
       root.dataset.theme = colorTheme;
@@ -1923,7 +1934,7 @@ export default function App() {
     return (
       <div className="min-h-app bg-(--bg-canvas) flex flex-col items-center justify-center gap-3 p-6">
         <div className="w-6 h-6 border-2 border-slate-300 dark:border-slate-700 pitch:border-zinc-800 border-t-slate-900 dark:border-t-slate-100 rounded-full animate-spin" />
-        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+        <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
           {isParentView ? 'Loading shared student progress...' : 'Initializing study workspace...'}
         </p>
       </div>
@@ -1952,42 +1963,53 @@ export default function App() {
 
   // Academic SaaS Sign-In Gate (only for Student Workspace when Firebase Auth is active)
   if (!isParentView && !isDummyConfig && !user && !awaitingKnownUser) {
+    const features = [
+      { icon: BookOpen, title: 'Every chapter, by marks', text: 'Tick chapters off, revise them and practise PYQs.' },
+      { icon: Timer, title: 'Focus timer', text: 'Pomodoro or stopwatch, saved to your study calendar.' },
+      { icon: CalendarDays, title: 'Exam countdown', text: 'The pace each paper needs to be done in time.' },
+    ];
     return (
-      <div className="min-h-app bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col justify-between p-6 md:p-10">
-        {/* Top Bar */}
-        <header className="flex items-center justify-between gap-4 max-w-6xl w-full mx-auto">
-          <div className="flex items-center gap-2.5">
-            <AppMark className="w-8 h-8 rounded-lg" />
-            <span className="font-display font-bold text-base tracking-tight whitespace-nowrap shrink-0">
-              UP Board Class 12
-            </span>
-          </div>
+      <div className="relative min-h-app overflow-hidden bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col p-6 md:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[28%] -translate-x-1/2 -translate-y-1/2 w-[720px] h-[720px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, var(--a-soft), transparent)' }}
+        />
+        <header className="relative flex justify-end">
           <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
         </header>
 
-        {/* Center Sign-In Card */}
-        <main className="max-w-md w-full mx-auto my-12 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8">
-          <div className="text-xs font-mono text-blue-600 dark:text-blue-400 mb-2">
-            Academic Study Workspace · Class XII
-          </div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">
-            Sync your syllabus & daily study calendar
+        <main className="relative flex-1 flex flex-col items-center justify-center text-center max-w-md w-full mx-auto py-8 animate-enter">
+          <AppMark className="w-24 h-24 rounded-[28px] shadow-2xl shadow-slate-900/25 dark:shadow-black/50" />
+          <h1 className="mt-6 font-display text-3xl md:text-[34px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            UP Board Class 12
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
-            Track chapter completion, log Pomodoro & Stopwatch study sessions into your daily
-            calendar, and monitor exam mark weightage across all 5 subjects.
-          </p>
+          <p className="mt-2 text-base text-slate-500 dark:text-slate-400">Your board exam study companion</p>
+
+          <ul className="mt-8 w-full space-y-2.5 text-left">
+            {features.map((f) => (
+              <li key={f.title} className="card flex items-center gap-4 px-4 py-3.5">
+                <span className="w-10 h-10 rounded-full bg-(--a-soft) text-(--a-text) flex items-center justify-center shrink-0">
+                  <f.icon className="w-5 h-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">{f.title}</span>
+                  <span className="block text-sm text-slate-500 dark:text-slate-400">{f.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
 
           <button
             type="button"
             onClick={handleGoogleSignIn}
             disabled={isSigningIn}
-            className="w-full py-2.5 px-4 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-medium text-sm hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+            className="press mt-8 w-full h-12 px-5 rounded-full bg-white text-slate-900 border border-slate-200 dark:border-transparent shadow-sm font-semibold text-[15px] hover:bg-slate-50 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
           >
             {isSigningIn ? (
-              <div className="w-4 h-4 border-2 border-slate-400 border-t-white dark:border-t-slate-900 rounded-full animate-spin" />
+              <div className="w-5 h-5 border-2 border-slate-300 border-t-slate-900 rounded-full animate-spin" />
             ) : (
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
                 <path
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                   fill="#4285F4"
@@ -2006,34 +2028,18 @@ export default function App() {
                 />
               </svg>
             )}
-            <span>{isSigningIn ? 'Authenticating...' : 'Continue with Google'}</span>
+            <span>{isSigningIn ? 'Signing in…' : 'Continue with Google'}</span>
           </button>
+          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
+            Your progress is saved to your Google account and syncs across your devices.
+          </p>
 
           {authError && (
-            <div className="mt-4 p-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300">
+            <div className="mt-4 w-full p-3 rounded-2xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-300">
               {authError}
             </div>
           )}
-
-          <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800/80 pitch:border-zinc-900 grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
-            <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">5</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Core Subjects</div>
-            </div>
-            <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">97</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Chapters & Topics</div>
-            </div>
-            <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">25/5</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Pomodoro & Logs</div>
-            </div>
-          </div>
         </main>
-
-        <footer className="max-w-6xl w-full mx-auto text-center text-xs text-slate-400 dark:text-slate-500">
-          UP Board Class 12 Curriculum Tracker · Real-Time Cloud Sync
-        </footer>
       </div>
     );
   }
@@ -2043,7 +2049,7 @@ export default function App() {
     { id: 'home', label: 'Home', icon: House },
     { id: 'curriculum', label: 'Subjects', icon: BookOpen },
     ...(isParentView ? [] : [{ id: 'timer' as const, label: 'Timer', icon: Timer }]),
-    { id: 'stats', label: 'Stats', icon: ChartColumn },
+    { id: 'stats', label: 'Progress', icon: ChartColumn },
   ];
   const sessionActive = !isParentView && (isRunning || elapsedFocusSeconds >= 1);
   const pageTitle =
@@ -2053,9 +2059,7 @@ export default function App() {
       ? currentSubject.name
       : workspaceView === 'timer'
       ? 'Focus timer'
-      : isParentView
-      ? 'Study calendar'
-      : 'Stats & calendar';
+      : 'Progress';
   const profileName = user ? user.displayName : awaitingKnownUser ? cachedProfile?.name : null;
   const avatarUrl =
     !isParentView && !avatarImgError
@@ -2094,22 +2098,16 @@ export default function App() {
         className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium cursor-pointer group select-none press"
       >
         <span
-          className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${
-            active
-              ? 'bg-(--nav-active-bg) text-(--nav-active-fg)'
-              : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900'
-          }`}
+          className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${ active ? 'bg-(--nav-active-bg) text-(--nav-active-fg)' : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900' }`}
         >
           <Icon className="w-5 h-5" />
           {t.id === 'timer' && sessionActive && (
             <span
-              className={`absolute top-1 right-3 w-2 h-2 rounded-full ring-2 ring-white dark:ring-(--bg-chrome) pitch:ring-black ${
-                isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-              }`}
+              className={`absolute top-1 right-3 w-2 h-2 rounded-full ring-2 ring-white dark:ring-(--bg-chrome) pitch:ring-black ${ isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500' }`}
             />
           )}
         </span>
-        <span className={active ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}>
+        <span className={active ? 'font-semibold text-(--nav-active-fg)' : 'text-slate-500 dark:text-slate-400'}>
           {t.label}
         </span>
       </button>
@@ -2165,7 +2163,7 @@ export default function App() {
       {/* Side navigation rail (tablet landscape and desktop) */}
       <nav
         aria-label="Main"
-        className="hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-app sticky top-safe"
+        className="hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-(--bg-chrome) border-r border-(--line) h-app sticky top-safe"
       >
         <div className="mb-5">{renderAvatar('w-10 h-10')}</div>
         {navTabs.map(renderNavButton)}
@@ -2191,7 +2189,7 @@ export default function App() {
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar: page title on the left, timer, sharing and settings on the right */}
-        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 bg-white dark:bg-(--bg-chrome) pitch:bg-black border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
+        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 lg:px-8 bg-(--bg-chrome) border-b border-(--line) flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="lg:hidden">{renderAvatar('w-8 h-8')}</div>
             <div className="min-w-0">
@@ -2199,11 +2197,6 @@ export default function App() {
                 <span className="font-display font-semibold text-sm md:text-base text-slate-900 dark:text-slate-100 truncate">
                   {pageTitle}
                 </span>
-                {workspaceView === 'curriculum' && (
-                  <span className="hidden md:inline font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                    {currentSubject.code}
-                  </span>
-                )}
               </div>
               {isParentView && (
                 <div className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
@@ -2227,23 +2220,23 @@ export default function App() {
           {/* Right Workspace Actions + Share with Parents + Theme Toggle */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Persistent Mini Header Timer Control (Hidden in Read-Only Parent View and on the Timer tab) */}
-            {!isParentView && workspaceView !== 'timer' && (
-              <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900/90 pitch:bg-(--bg-inset) p-1 gap-1.5">
+            {sessionActive && workspaceView !== 'timer' && (
+              <div className="flex items-center rounded-full border border-(--line) bg-(--bg-surface) p-1 pl-1.5 gap-1 animate-fade-in">
                 <button
                   type="button"
                   onClick={() => setWorkspaceView('timer')}
                   title="Open Focus Timer & Study Calendar"
-                  className="px-2 py-0.5 rounded flex items-center gap-1.5 text-xs hover:bg-slate-200/60 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-2 py-1 rounded-full flex items-center gap-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Timer
-                    className="w-3.5 h-3.5 shrink-0"
-                    style={{ color: isRunning ? timerSubjAccent : undefined }}
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'animate-pulse' : ''}`}
+                    style={{ backgroundColor: isRunning ? timerSubjAccent : '#F59E0B' }}
                   />
                   <span className="hidden xl:inline font-medium text-slate-600 dark:text-slate-300 max-w-[120px] truncate">
                     {timerSubjConfig.name}
                     {timerChapter ? ` · ${timerChapter}` : ''}
                   </span>
-                  <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                  <span className="tabular-nums font-bold text-slate-900 dark:text-slate-100">
                     {formatClockDigits(displaySeconds)}
                   </span>
                 </button>
@@ -2252,12 +2245,12 @@ export default function App() {
                   type="button"
                   onClick={handleStartPauseTimer}
                   aria-label={isRunning ? 'Pause timer' : 'Start timer'}
-                  className="p-1 rounded bg-white dark:bg-slate-800 pitch:bg-zinc-900 border border-slate-200 dark:border-slate-700 pitch:border-zinc-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 pitch:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                  className="press w-7 h-7 rounded-full flex items-center justify-center btn-accent cursor-pointer shrink-0"
                 >
                   {isRunning ? (
-                    <Pause className="w-3 h-3 fill-current" />
+                    <Pause className="w-3.5 h-3.5 fill-current" />
                   ) : (
-                    <Play className="w-3 h-3 fill-current" />
+                    <Play className="w-3.5 h-3.5 fill-current" />
                   )}
                 </button>
 
@@ -2266,7 +2259,7 @@ export default function App() {
                   onClick={() => setFocusModeOpen(true)}
                   aria-label="Open focus mode"
                   title="Focus mode (full screen)"
-                  className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer shrink-0"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer shrink-0"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
                 </button>
@@ -2276,46 +2269,13 @@ export default function App() {
                     type="button"
                     onClick={handleFinishAndLogSession}
                     title="Finish & Log Session"
-                    className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    className="h-7 px-2.5 rounded-full bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Check className="w-3 h-3" />
                     <span className="hidden sm:inline">Log</span>
                   </button>
                 )}
               </div>
-            )}
-
-            {/* Reset Subject Button (Hidden in Read-Only Parent View) */}
-            {!isParentView && workspaceView === 'curriculum' && currentSubjectStats.n > 0 && (
-              <>
-                {confirmResetSubject ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleResetActiveSubject}
-                      className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-medium hover:bg-red-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Confirm Reset
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmResetSubject(false)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetSubject(true)}
-                    className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">Reset Subject</span>
-                  </button>
-                )}
-              </>
             )}
 
             {/* Parents get the theme switcher here; students find it in Settings (the rail has its own button) */}
@@ -2326,7 +2286,7 @@ export default function App() {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 aria-label="Open settings"
-                className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
+                className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -2416,7 +2376,7 @@ export default function App() {
         {workspaceView === 'curriculum' && (
           <nav
             aria-label="Subjects"
-            className="sticky top-safe-14 z-20 bg-white dark:bg-(--bg-chrome) pitch:bg-black border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+            className="sticky top-safe-14 z-20 bg-(--bg-chrome) border-b border-(--line)"
           >
             <div className="flex items-center gap-2 px-4 md:px-6 lg:px-8 py-2.5 overflow-x-auto [scrollbar-width:none]">
               {SUBJECTS.map((subj) => {
@@ -2429,17 +2389,16 @@ export default function App() {
                     type="button"
                     onClick={() => handleSelectSubject(subj.id)}
                     aria-pressed={active}
-                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-sm font-medium press cursor-pointer ${
+                    className={`shrink-0 inline-flex items-center gap-2 h-9 px-3.5 rounded-full border text-sm press cursor-pointer ${
                       active
-                        ? 'bg-slate-900 dark:bg-white pitch:bg-zinc-100 text-white dark:text-slate-950 border-transparent'
-                        : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'bg-(--bg-surface) border-transparent font-semibold text-slate-900 dark:text-slate-50 shadow-[0_0_0_1.5px_var(--chip)]'
+                        : 'border-(--line) font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface)'
                     }`}
+                    style={{ '--chip': accent } as CSSProperties}
                   >
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
                     <span>{subj.name}</span>
-                    <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-70' : 'text-slate-400'}`}>
-                      {st.pct}%
-                    </span>
+                    <span className="tabular-nums text-xs font-medium text-slate-400 dark:text-slate-500">{st.pct}%</span>
                   </button>
                 );
               })}
@@ -2501,7 +2460,6 @@ export default function App() {
               onOpenTimer={() => setWorkspaceView('timer')}
               onOpenStats={() => setWorkspaceView('stats')}
               onOpenSubject={handleSelectSubject}
-              onJumpToUnit={(subj, idx) => handleJumpToUnit(idx, subj)}
               onStartChapterFocus={(subj, chapter) => {
                 handleStartChapterFocusFromCard(subj, chapter);
                 setFocusModeOpen(true);
@@ -2518,167 +2476,150 @@ export default function App() {
                   globalStats={globalStats}
                   getSubjectProgress={getSubjectProgress}
                   onOpenSubject={handleSelectSubject}
+                  progress={progress}
                 />
                 <StudyTimerCalendarView {...timerViewProps} section="stats" />
               </div>
             </Suspense>
           ) : (
             <>
-              {/* Subject Header & Telemetry Summary */}
-              <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90">
-                <div>
-                  {/* Unboxed Kicker Metadata */}
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mb-1">
-                    <span>UP Board Class XII</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{currentSubject.paperType}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{syllabusUnitCount(currentSubject.data)} Units</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold" style={{ color: activeAccent }}>
-                      Exam{' '}
-                      {formatDate(new Date(`${currentSubject.examDate}T12:00:00`), {
-                        weekday: 'short',
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                      {(() => {
-                        const d = daysUntil(currentSubject.examDate);
-                        return d > 0 ? ` · ${d} ${d === 1 ? 'day' : 'days'} left` : d === 0 ? ' · today' : '';
-                      })()}
+              {/* Subject header: progress ring, exam date, and the four counts */}
+              <div className="flex flex-col md:flex-row md:items-center gap-5 md:gap-6">
+                <div className="flex items-center gap-5 min-w-0 flex-1">
+                  <ProgressRing value={currentSubjectStats.pct / 100} size={84} stroke={8} color={activeAccent}>
+                    <span className="font-display text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                      {currentSubjectStats.pct}%
                     </span>
+                  </ProgressRing>
+                  <div className="min-w-0">
+                    <h1 className="font-display text-[28px] md:text-[32px] leading-tight font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                      {currentSubject.name}
+                    </h1>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-500 dark:text-slate-400">
+                      <span
+                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-semibold"
+                        style={{ color: activeAccent, backgroundColor: `color-mix(in oklab, ${activeAccent} 12%, transparent)` }}
+                      >
+                        <CalendarDays className="w-3.5 h-3.5" />
+                        Exam{' '}
+                        {formatDate(new Date(`${currentSubject.examDate}T12:00:00`), {
+                          weekday: 'short',
+                          day: 'numeric',
+                          month: 'short',
+                        })}
+                        {(() => {
+                          const d = daysUntil(currentSubject.examDate);
+                          return d > 0 ? ` · ${d} ${d === 1 ? 'day' : 'days'}` : d === 0 ? ' · today' : '';
+                        })()}
+                      </span>
+                      <span>
+                        {currentSubject.paperType} · {syllabusUnitCount(currentSubject.data)} units
+                      </span>
+                    </div>
                   </div>
-
-                  <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                    {currentSubject.name} Curriculum
-                  </h1>
                 </div>
 
-                {/* Right Quick Telemetry Figures */}
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 tabular-nums">
+                <div className="grid grid-cols-4 gap-2 md:gap-3 shrink-0">
                   {[
-                    { label: 'Done', value: currentStages.done, of: `/${currentStages.total}` },
-                    { label: 'Marks', value: currentSubjectStats.earnedMarks, of: `/${currentSubjectStats.totalMarks}`, accent: true },
-                    { label: 'Revised', value: currentStages.revised, of: `/${currentStages.total}` },
-                    { label: 'PYQs practised', value: currentStages.practised, of: `/${currentStages.total}` },
-                  ].map((f, i) => (
-                    <div key={f.label} className="flex items-center gap-6">
-                      {i > 0 && <div className="h-8 w-px bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-800" />}
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{f.label}</div>
-                        <div
-                          className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100"
-                          style={f.accent ? { color: activeAccent } : undefined}
-                        >
-                          {f.value}
-                          <span className="text-sm font-normal text-slate-400 dark:text-slate-500">{f.of}</span>
-                        </div>
+                    { label: 'Done', value: currentStages.done, of: currentStages.total },
+                    { label: 'Marks', value: currentSubjectStats.earnedMarks, of: currentSubjectStats.totalMarks },
+                    { label: 'Revised', value: currentStages.revised, of: currentStages.total },
+                    { label: 'PYQs', value: currentStages.practised, of: currentStages.total },
+                  ].map((f) => (
+                    <div key={f.label} className="card px-3 py-2.5 min-w-[76px]">
+                      <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{f.label}</div>
+                      <div className="font-display text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100 leading-tight">
+                        {f.value}
+                        <span className="text-xs font-medium text-slate-400 dark:text-slate-500">/{f.of}</span>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Workspace Toolbar: Search, Status Segmented Control, Chemistry Branch Filter, Collapse Toggle */}
-              <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
-                  {/* Live Search Input */}
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={`Search ${currentSubject.name} chapters or units...`}
-                      className="w-full pl-9 pr-8 py-1.5 text-xs md:text-sm bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-slate-400 dark:focus:border-slate-600 pitch:focus:border-zinc-600 transition-colors"
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Status Segmented Filter Controls */}
-                  <div className="inline-flex items-center p-1 bg-slate-200/70 dark:bg-slate-900 pitch:bg-zinc-900/90 border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 rounded-lg self-start">
-                    {(
-                      [
-                        { id: 'all', label: `All (${currentSubjectStats.total})` },
-                        {
-                          id: 'pending',
-                          label: `Remaining (${currentSubjectStats.total - currentSubjectStats.n})`,
-                        },
-                        { id: 'completed', label: `Done (${currentSubjectStats.n})` },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setStatusFilter(tab.id)}
-                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 font-mono tabular-nums ${
-                          statusFilter === tab.id
-                            ? 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-900 dark:text-slate-100 shadow-2xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Chemistry Branch Filter */}
-                  {activeTab === 'chem' && (
-                    <div className="inline-flex items-center p-1 bg-slate-200/70 dark:bg-slate-900 pitch:bg-zinc-900/90 border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 rounded-lg self-start">
-                      {(['all', 'Physical', 'Inorganic', 'Organic'] as const).map((branch) => (
-                        <button
-                          key={branch}
-                          type="button"
-                          onClick={() => setBranchFilter(branch)}
-                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                            branchFilter === branch
-                              ? 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-900 dark:text-slate-100 shadow-2xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                          }`}
-                        >
-                          {branch === 'all' ? 'All Branches' : branch}
-                        </button>
-                      ))}
-                    </div>
+              {/* Toolbar: search, show all / left / done, chemistry branch, fold all */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative flex-1 min-w-[200px] max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={`Search ${currentSubject.name}`}
+                    className="w-full h-10 pl-10 pr-9 text-sm bg-(--bg-surface) border border-(--line) rounded-full text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-(--a) focus:ring-4 focus:ring-(--a-soft) transition-[border-color,box-shadow]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
 
-                {/* Expand / Collapse All Units Control */}
+                <div className="inline-flex items-center h-10 p-1 bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 rounded-full">
+                  {(
+                    [
+                      { id: 'all', label: 'All', n: currentSubjectStats.total },
+                      { id: 'pending', label: 'Left', n: currentSubjectStats.total - currentSubjectStats.n },
+                      { id: 'completed', label: 'Done', n: currentSubjectStats.n },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.id)}
+                      aria-pressed={statusFilter === tab.id}
+                      className={`h-8 px-3.5 text-sm font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                        statusFilter === tab.id
+                          ? 'bg-(--bg-surface) text-slate-900 dark:text-slate-50 shadow-sm'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {tab.label} <span className="tabular-nums text-slate-400 dark:text-slate-500">{tab.n}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {activeTab === 'chem' && (
+                  <div className="inline-flex items-center h-10 p-1 bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 rounded-full">
+                    {(['all', 'Physical', 'Inorganic', 'Organic'] as const).map((branch) => (
+                      <button
+                        key={branch}
+                        type="button"
+                        onClick={() => setBranchFilter(branch)}
+                        aria-pressed={branchFilter === branch}
+                        className={`h-8 px-3 text-sm font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                          branchFilter === branch
+                            ? 'bg-(--bg-surface) text-slate-900 dark:text-slate-50 shadow-sm'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {branch === 'all' ? 'All branches' : branch}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleToggleAllUnits}
-                  className="self-start lg:self-auto px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className="press ml-auto h-10 px-4 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
-                  {areAllCurrentCollapsed ? (
-                    <>
-                      <ChevronsUpDown className="w-3.5 h-3.5" />
-                      <span>Expand All Units</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronsDownUp className="w-3.5 h-3.5" />
-                      <span>Collapse All Units</span>
-                    </>
-                  )}
+                  {areAllCurrentCollapsed ? <ChevronsUpDown className="w-4 h-4" /> : <ChevronsDownUp className="w-4 h-4" />}
+                  {areAllCurrentCollapsed ? 'Expand all' : 'Collapse all'}
                 </button>
               </div>
 
               {/* Multi-Pane Grid: Primary Curriculum Grid (8 cols) + Right Analytics Inspector (4 cols) */}
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                {/* Primary Curriculum Viewport */}
-                <div className="xl:col-span-8 space-y-3">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Units and chapters */}
+                <div className="lg:col-span-8 space-y-3">
                   {filteredUnits.length === 0 ? (
-                    <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg p-10 text-center">
+                    <div className="card p-10 text-center">
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                         No matching chapters found
                       </p>
@@ -2692,9 +2633,9 @@ export default function App() {
                           setStatusFilter('all');
                           setBranchFilter('all');
                         }}
-                        className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                        className="btn-accent press h-10 px-4 rounded-full text-sm font-semibold cursor-pointer whitespace-nowrap"
                       >
-                        Reset Filters
+                        Show everything
                       </button>
                     </div>
                   ) : (
@@ -2730,14 +2671,46 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Side panel: this subject's exam plan and marks by section */}
-                <div className="xl:col-span-4 xl:sticky xl:top-safe-36">
+                {/* Side panel: this subject's exam plan and marks by section, then the reset button */}
+                <div className="lg:col-span-4 lg:sticky lg:top-safe-36 space-y-3">
                   <SubjectSidePanel
                     subject={currentSubject}
                     progress={progress}
                     accentColor={activeAccent}
                     onJumpToUnit={handleJumpToUnit}
                   />
+                  {!isParentView && currentSubjectStats.n > 0 && (
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      {confirmResetSubject ? (
+                        <>
+                          <span className="text-sm text-slate-500 dark:text-slate-400">Untick every {currentSubject.name} chapter?</span>
+                          <button
+                            type="button"
+                            onClick={handleResetActiveSubject}
+                            className="press h-9 px-3.5 rounded-full bg-red-600 text-white text-sm font-semibold hover:bg-red-700 cursor-pointer whitespace-nowrap"
+                          >
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmResetSubject(false)}
+                            className="press h-9 px-3.5 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) cursor-pointer whitespace-nowrap"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetSubject(true)}
+                          className="press h-9 px-3.5 rounded-full text-sm font-medium text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Reset {currentSubject.name}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </>
@@ -2778,7 +2751,7 @@ export default function App() {
       {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
       <nav
         aria-label="Main"
-        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-white dark:bg-(--bg-chrome) pitch:bg-black border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90"
+        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-(--bg-surface) border-t border-(--line)"
       >
         <div
           className="grid max-w-xl mx-auto px-2 pt-1.5 pb-1"

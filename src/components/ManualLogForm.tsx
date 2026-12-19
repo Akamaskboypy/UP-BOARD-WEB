@@ -40,7 +40,7 @@ export default function ManualLogForm({ initialDate, initialSubject, maxDate, on
         <label className={label} htmlFor="manual-date">
           Date
         </label>
-        <input id="manual-date" type="date" value={date} max={maxDate} onChange={(e) => setDate(e.target.value)} className={`${field} font-mono`} />
+        <input id="manual-date" type="date" value={date} max={maxDate} onChange={(e) => setDate(e.target.value)} className={`${field} tabular-nums`} />
       </div>
 
       <div>
@@ -91,7 +91,7 @@ export default function ManualLogForm({ initialDate, initialSubject, maxDate, on
             max={16}
             value={hours}
             onChange={(e) => setHours(Math.min(16, Math.max(0, Number(e.target.value) || 0)))}
-            className={`${field} font-mono tabular-nums`}
+            className={`${field} tabular-nums`}
           />
         </div>
         <div>
@@ -106,7 +106,7 @@ export default function ManualLogForm({ initialDate, initialSubject, maxDate, on
             max={59}
             value={minutes}
             onChange={(e) => setMinutes(Math.min(59, Math.max(0, Number(e.target.value) || 0)))}
-            className={`${field} font-mono tabular-nums`}
+            className={`${field} tabular-nums`}
           />
         </div>
       </div>

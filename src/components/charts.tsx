@@ -10,12 +10,15 @@ export function ProgressRing({
   size = 56,
   stroke = 6,
   color,
+  trackClassName = 'stroke-slate-100 dark:stroke-slate-800 pitch:stroke-zinc-900',
   children,
 }: {
   value: number;
   size?: number;
   stroke?: number;
+  /** Any CSS colour, including var(--a) */
   color: string;
+  trackClassName?: string;
   children?: ReactNode;
 }) {
   const r = (size - stroke) / 2;
@@ -30,7 +33,7 @@ export function ProgressRing({
           r={r}
           fill="none"
           strokeWidth={stroke}
-          className="stroke-slate-100 dark:stroke-slate-800 pitch:stroke-zinc-900"
+          className={trackClassName}
         />
         {v > 0 && (
           <circle
@@ -38,12 +41,11 @@ export function ProgressRing({
             cy={size / 2}
             r={r}
             fill="none"
-            stroke={color}
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={c}
             strokeDashoffset={c * (1 - v)}
-            style={{ transition: 'stroke-dashoffset 500ms ease' }}
+            style={{ stroke: color, transition: 'stroke-dashoffset 500ms ease' }}
           />
         )}
       </svg>
@@ -105,13 +107,13 @@ export function lastDaysTotals(logs: StudySessionLog[], days: number, extraToday
   return out;
 }
 
-/** Stacked bar chart of study time per day, coloured by subject, with an optional goal line. */
+/** Study time per day as bars on soft tracks, coloured by subject, with an optional goal mark. */
 export function WeekChart({
   logs,
   isDark,
   goalMinutes,
   days = 7,
-  height = 132,
+  height = 120,
 }: {
   logs: StudySessionLog[];
   isDark: boolean;
@@ -126,64 +128,47 @@ export function WeekChart({
 
   return (
     <div>
-      <div className="relative" style={{ height }}>
-        {goalPct !== null && (
-          <div
-            className="absolute inset-x-0 border-t border-dashed border-slate-300 dark:border-slate-700 pitch:border-zinc-700"
-            style={{ bottom: `calc(${goalPct / 100} * (100% - 16px))` }}
-          >
-            <span className="absolute right-0 -top-4 text-[10px] font-mono text-slate-400 dark:text-slate-500">
-              goal
-            </span>
-          </div>
-        )}
-        <div className="absolute inset-0 flex items-end gap-2 sm:gap-3">
-          {data.map((d) => {
-            const pct = (d.totalSeconds / maxSec) * 100;
-            return (
-              <div key={d.date} className="flex-1 h-full flex flex-col justify-end items-center gap-1 min-w-0">
-                {d.totalSeconds > 0 && (
-                  <span className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                    {formatDurationHuman(d.totalSeconds)}
-                  </span>
-                )}
-                <div
-                  className={`w-full max-w-[44px] rounded-md overflow-hidden flex flex-col-reverse ${
-                    d.totalSeconds > 0 ? '' : 'bg-slate-100 dark:bg-slate-800/70 pitch:bg-zinc-900'
-                  }`}
-                  style={{ height: d.totalSeconds > 0 ? `calc(${Math.max(pct, 3) / 100} * (100% - 16px))` : 4 }}
-                  title={`${d.date}: ${formatDurationHuman(d.totalSeconds)}`}
-                >
+      <div className="flex items-end gap-2 sm:gap-3" style={{ height }}>
+        {data.map((d) => {
+          const pct = (d.totalSeconds / maxSec) * 100;
+          return (
+            <div key={d.date} className="flex-1 h-full flex justify-center min-w-0">
+              <div
+                className="relative w-full max-w-[40px] h-full rounded-[10px] overflow-hidden flex flex-col-reverse bg-slate-100 dark:bg-slate-800/60 pitch:bg-zinc-900"
+                title={`${d.date}: ${formatDurationHuman(d.totalSeconds)}`}
+              >
+                <div className="w-full flex flex-col-reverse" style={{ height: `${d.totalSeconds > 0 ? Math.max(pct, 4) : 0}%` }}>
                   {SUBJECTS.map((s) => {
                     const sec = d.bySubject[s.id];
                     if (!sec) return null;
                     return (
                       <div
                         key={s.id}
-                        style={{
-                          height: `${(sec / d.totalSeconds) * 100}%`,
-                          backgroundColor: isDark ? s.darkAccent : s.lightAccent,
-                        }}
+                        style={{ height: `${(sec / d.totalSeconds) * 100}%`, backgroundColor: isDark ? s.darkAccent : s.lightAccent }}
                       />
                     );
                   })}
                 </div>
+                {goalPct !== null && (
+                  <div
+                    className="absolute inset-x-1.5 h-0.5 rounded-full bg-slate-900/15 dark:bg-white/20"
+                    style={{ bottom: `${goalPct}%` }}
+                  />
+                )}
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
       </div>
       <div className="mt-2 flex gap-2 sm:gap-3">
         {data.map((d) => (
-          <div
-            key={d.date}
-            className={`flex-1 text-center text-[11px] ${
-              d.isToday
-                ? 'font-semibold text-slate-900 dark:text-slate-100'
-                : 'text-slate-400 dark:text-slate-500'
-            }`}
-          >
-            {d.isToday ? 'Today' : d.label}
+          <div key={d.date} className="flex-1 min-w-0 text-center leading-tight">
+            <div className={`text-[11px] ${d.isToday ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}>
+              {d.isToday ? 'Today' : d.label}
+            </div>
+            <div className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500 truncate">
+              {d.totalSeconds > 0 ? formatDurationHuman(d.totalSeconds) : '–'}
+            </div>
           </div>
         ))}
       </div>

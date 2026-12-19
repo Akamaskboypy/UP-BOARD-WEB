@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { SUBJECTS } from '../constants';
 import {
   PomodoroPhase,
@@ -197,335 +197,262 @@ export default function StudyTimerCalendarView({
 
   const showStats = section !== 'timer';
 
+  const navBtn =
+    'press w-9 h-9 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer';
+
   return (
     <div className="space-y-6">
       {showStats && (
         <>
-          {/* Main Calendar + Daily Breakdown Multi-Pane Grid */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* Left 8 Columns: Monthly Calendar Grid */}
-            <div className="xl:col-span-8">
-                <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg overflow-hidden">
-                  {/* Calendar Header */}
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <h3 className="font-display font-bold text-sm md:text-base text-slate-900 dark:text-slate-100">
-                        {formatDate(calendarMonth, {
-                          month: 'long',
-                          year: 'numeric',
-                        }, 'en-US')}
-                      </h3>
-                      <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                        · {formatDurationHuman(currentMonthTotalSeconds)} studied this month
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCalendarMonth(
-                            new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1)
-                          )
-                        }
-                        aria-label="Previous month"
-                        className="p-1.5 rounded border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 text-slate-600 dark:text-slate-300 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const now = new Date();
-                          setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-                          setSelectedDate(todayStr);
-                        }}
-                        className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer whitespace-nowrap"
-                      >
-                        Today
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCalendarMonth(
-                            new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1)
-                          )
-                        }
-                        aria-label="Next month"
-                        className="p-1.5 rounded border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 text-slate-600 dark:text-slate-300 cursor-pointer"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Weekday Column Headers */}
-                  <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 bg-slate-50/60 dark:bg-slate-900/50 pitch:bg-(--bg-inset) text-[11px] font-mono text-slate-500 dark:text-slate-400 text-center py-2">
-                    <div>Mon</div>
-                    <div>Tue</div>
-                    <div>Wed</div>
-                    <div>Thu</div>
-                    <div>Fri</div>
-                    <div>Sat</div>
-                    <div>Sun</div>
-                  </div>
-
-                  {/* 7-Column Day Grid */}
-                  <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800/80 pitch:divide-zinc-900">
-                    {monthlyCells.map((cell) => {
-                      const isToday = cell.dateStr === todayStr;
-                      const isSelected = cell.dateStr === selectedDate;
-                      const hasStudy = cell.totalSeconds > 0;
-
-                      return (
-                        <button
-                          key={cell.dateStr}
-                          type="button"
-                          onClick={() => setSelectedDate(cell.dateStr)}
-                          className={`min-h-[78px] sm:min-h-[88px] p-2 flex flex-col justify-between text-left transition-colors cursor-pointer relative ${
-                            !cell.inCurrentMonth
-                              ? 'bg-slate-50/40 dark:bg-slate-950/30 pitch:bg-black/70 text-slate-400 dark:text-slate-600'
-                              : 'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) text-slate-800 dark:text-slate-200'
-                          } ${
-                            isSelected
-                              ? 'ring-2 ring-inset ring-blue-600 dark:ring-blue-400 bg-blue-50/20 dark:bg-blue-950/20 pitch:bg-blue-950/30'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 pitch:hover:bg-zinc-900/60'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between w-full">
-                            <span
-                              className={`text-xs font-mono tabular-nums ${
-                                isToday
-                                  ? 'font-bold text-blue-600 dark:text-blue-400 underline underline-offset-2'
-                                  : 'font-medium'
-                              }`}
-                            >
-                              {cell.dayNumber}
-                            </span>
-
-                            {hasStudy && (
-                              <span className="text-[10px] font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400 truncate">
-                                {formatDurationHuman(cell.totalSeconds)}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Subject Breakdown Stacked Horizontal Bar inside the Day Cell */}
-                          {hasStudy ? (
-                            <div className="w-full space-y-1 mt-2">
-                              <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900">
-                                {SUBJECTS.map((s) => {
-                                  const sec = cell.bySubject[s.id] || 0;
-                                  if (sec <= 0) return null;
-                                  const widthPct = Math.max(
-                                    8,
-                                    Math.round((sec / cell.totalSeconds) * 100)
-                                  );
-                                  return (
-                                    <div
-                                      key={s.id}
-                                      style={{
-                                        width: `${widthPct}%`,
-                                        backgroundColor: darkMode ? s.darkAccent : s.lightAccent,
-                                      }}
-                                    />
-                                  );
-                                })}
-                              </div>
-                              <div className="hidden sm:flex items-center gap-1 text-[10px] font-mono text-slate-400 dark:text-slate-500 truncate">
-                                {SUBJECTS.filter((s) => (cell.bySubject[s.id] || 0) > 0)
-                                  .map((s) => s.label.slice(0, 3))
-                                  .join(' · ')}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="text-[10px] font-mono text-slate-300 dark:text-slate-700 hidden sm:block">
-                              —
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+          {/* Month calendar, with the chosen day's sessions beside it */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 card overflow-hidden">
+              <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-baseline gap-2">
+                  <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">
+                    {formatDate(calendarMonth, { month: 'long', year: 'numeric' }, 'en-US')}
+                  </h3>
+                  <span className="text-sm tabular-nums text-slate-500 dark:text-slate-400">
+                    {formatDurationHuman(currentMonthTotalSeconds)}
+                  </span>
                 </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}
+                    aria-label="Previous month"
+                    className={navBtn}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = new Date();
+                      setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                      setSelectedDate(todayStr);
+                    }}
+                    className="press h-9 px-3.5 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer whitespace-nowrap"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}
+                    aria-label="Next month"
+                    className={navBtn}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 px-3 text-[11px] font-medium text-slate-400 dark:text-slate-500 text-center pb-1">
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+                  <div key={d}>{d}</div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 p-3 pt-1">
+                {monthlyCells.map((cell) => {
+                  const isToday = cell.dateStr === todayStr;
+                  const isSelected = cell.dateStr === selectedDate;
+                  const hasStudy = cell.totalSeconds > 0;
+                  return (
+                    <button
+                      key={cell.dateStr}
+                      type="button"
+                      onClick={() => setSelectedDate(cell.dateStr)}
+                      aria-pressed={isSelected}
+                      className={`min-h-[64px] sm:min-h-[72px] p-1.5 sm:p-2 rounded-xl flex flex-col justify-between text-left transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-(--a-soft) ring-2 ring-inset ring-(--a)'
+                          : hasStudy
+                            ? 'bg-slate-100/70 dark:bg-slate-800/40 pitch:bg-zinc-900/70 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                            : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/40 pitch:hover:bg-zinc-900/60'
+                      } ${cell.inCurrentMonth ? 'text-slate-800 dark:text-slate-200' : 'text-slate-300 dark:text-slate-600'}`}
+                    >
+                      <span
+                        className={`w-6 h-6 -m-0.5 rounded-full flex items-center justify-center text-xs tabular-nums ${
+                          isToday ? 'bg-(--a) text-(--a-fg) font-bold' : 'font-medium'
+                        }`}
+                      >
+                        {cell.dayNumber}
+                      </span>
+                      {hasStudy && (
+                        <span className="w-full space-y-1">
+                          <span className="block text-[10px] sm:text-[11px] tabular-nums font-semibold text-slate-600 dark:text-slate-300 truncate">
+                            {formatDurationHuman(cell.totalSeconds)}
+                          </span>
+                          <span className="h-1 w-full rounded-full overflow-hidden flex">
+                            {SUBJECTS.map((s) => {
+                              const sec = cell.bySubject[s.id] || 0;
+                              if (sec <= 0) return null;
+                              return (
+                                <span
+                                  key={s.id}
+                                  style={{
+                                    width: `${Math.max(8, Math.round((sec / cell.totalSeconds) * 100))}%`,
+                                    backgroundColor: darkMode ? s.darkAccent : s.lightAccent,
+                                  }}
+                                />
+                              );
+                            })}
+                          </span>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Right 4 Columns: Selected Date Inspector Panel */}
-            <aside className="xl:col-span-4 xl:sticky xl:top-safe-20 space-y-4">
-              <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 space-y-4">
-                {/* Selected Date Header */}
-                <div className="pb-3 border-b border-slate-100 dark:border-slate-800 pitch:border-zinc-900 flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-mono text-slate-400 dark:text-slate-500">
-                      {selectedDate === todayStr ? 'Today · Daily Study Log' : 'Selected Date Log'}
-                    </div>
-                    <h3 className="font-display font-bold text-base text-slate-900 dark:text-slate-100 mt-0.5">
-                      {formatDate(new Date(`${selectedDate}T00:00:00`), {
-                        weekday: 'short',
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      }, 'en-US')}
-                    </h3>
+            {/* The chosen day: total, time per subject, and each session */}
+            <aside className="lg:col-span-5 lg:sticky lg:top-safe-20 card p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-(--a-text)">{selectedDate === todayStr ? 'Today' : 'Day'}</div>
+                  <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100 mt-0.5">
+                    {formatDate(
+                      new Date(`${selectedDate}T00:00:00`),
+                      { weekday: 'long', month: 'short', day: 'numeric' },
+                      'en-US'
+                    )}
+                  </h3>
+                </div>
+                <div className="text-right tabular-nums shrink-0">
+                  <div className="font-display text-2xl font-bold text-slate-900 dark:text-slate-50 leading-tight">
+                    {formatDurationHuman(selectedDayData.totalSeconds)}
                   </div>
-
-                  <div className="text-right font-mono tabular-nums">
-                    <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                      {formatDurationHuman(selectedDayData.totalSeconds)}
-                    </div>
-                    <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                      {selectedDayData.sessions.length}{' '}
-                      {selectedDayData.sessions.length === 1 ? 'session' : 'sessions'}
-                    </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {selectedDayData.sessions.length} {selectedDayData.sessions.length === 1 ? 'session' : 'sessions'}
                   </div>
                 </div>
+              </div>
 
-                {/* Subject Breakdown for Selected Day */}
-                {selectedDayData.totalSeconds > 0 && (
-                  <div className="space-y-2.5 pb-3 border-b border-slate-100 dark:border-slate-800 pitch:border-zinc-900">
-                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      Subject Time Breakdown
-                    </div>
+              {selectedDayData.totalSeconds > 0 && (
+                <div className="space-y-1.5">
+                  <div className="h-2 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900">
                     {SUBJECTS.map((s) => {
                       const sec = selectedDayData.bySubject[s.id] || 0;
                       if (sec <= 0) return null;
-                      const pct = Math.round((sec / selectedDayData.totalSeconds) * 100);
-                      const sAccent = darkMode ? s.darkAccent : s.lightAccent;
-
                       return (
-                        <div key={s.id} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium text-slate-700 dark:text-slate-300">
-                              {s.name}
-                            </span>
-                            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                              {formatDurationHuman(sec)} · {pct}%
-                            </span>
-                          </div>
-                          <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-[width] duration-200"
-                              style={{ width: `${pct}%`, backgroundColor: sAccent }}
-                            />
-                          </div>
-                        </div>
+                        <div
+                          key={s.id}
+                          style={{
+                            width: `${(sec / selectedDayData.totalSeconds) * 100}%`,
+                            backgroundColor: darkMode ? s.darkAccent : s.lightAccent,
+                          }}
+                        />
                       );
                     })}
                   </div>
-                )}
-
-                {/* Chronological Session List for Selected Day */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      Logged Sessions
-                    </span>
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => setShowManualForm(true)}
-                        className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                      >
-                        + Add entry
-                      </button>
-                    )}
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                    {SUBJECTS.map((s) => {
+                      const sec = selectedDayData.bySubject[s.id] || 0;
+                      if (sec <= 0) return null;
+                      return (
+                        <span key={s.id} className="inline-flex items-center gap-1.5 tabular-nums">
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: darkMode ? s.darkAccent : s.lightAccent }} />
+                          {s.name} {formatDurationHuman(sec)}
+                        </span>
+                      );
+                    })}
                   </div>
+                </div>
+              )}
 
-                  {!readOnly && showManualForm && (
-                    <ManualLogForm
-                      key={selectedDate}
-                      initialDate={selectedDate > todayStr ? todayStr : selectedDate}
-                      initialSubject={selectedSubject}
-                      maxDate={todayStr}
-                      onSave={(log) => {
-                        onAddManualLog(log);
-                        setSelectedDate(log.date);
-                        setShowManualForm(false);
-                      }}
-                      onCancel={() => setShowManualForm(false)}
-                    />
-                  )}
-
-                  {selectedDayData.sessions.length === 0 ? (
-                    <div className="py-8 text-center border border-dashed border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg px-4">
-                      <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        No study sessions logged on this date
-                      </p>
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                        {readOnly
-                          ? 'Select another highlighted date on the calendar to view recorded study sessions.'
-                          : 'Use the Timer tab, or add a past session here.'}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800/80 pitch:divide-zinc-900 max-h-80 overflow-y-auto -mx-4 px-4">
-                      {selectedDayData.sessions
-                        .slice()
-                        .reverse()
-                        .map((sess) => {
-                          const subjObj =
-                            SUBJECTS.find((s) => s.id === sess.subjectId) || SUBJECTS[0];
-                          const sAccent = darkMode ? subjObj.darkAccent : subjObj.lightAccent;
-                          const timeStr = formatDate(new Date(sess.completedAt), {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          });
-
-                          return (
-                            <div
-                              key={sess.id}
-                              className="py-2.5 flex items-start justify-between gap-3 group"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                                  <span className="font-semibold" style={{ color: sAccent }}>
-                                    {subjObj.name}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="capitalize">{sess.mode}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{timeStr}</span>
-                                </div>
-                                <div className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate mt-0.5">
-                                  {sess.chapter || subjObj.name}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                                  {formatDurationHuman(sess.durationSeconds)}
-                                </span>
-                                {!readOnly &&
-                                  (confirmDeleteId === sess.id ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setConfirmDeleteId(null);
-                                        onDeleteLog(sess.id);
-                                      }}
-                                      className="px-2 py-1 rounded-md bg-red-600 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                      Delete?
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => askDelete(sess.id)}
-                                      title="Delete session log"
-                                      aria-label="Delete session log"
-                                      className="p-1.5 rounded-md text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  ))}
-                              </div>
-                            </div>
-                          );
-                        })}
-                    </div>
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">Sessions</span>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setShowManualForm(true)}
+                      className="press inline-flex items-center gap-1 h-8 px-3 -mr-2 rounded-full text-sm font-semibold text-(--a-text) hover:bg-(--a-soft) cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add entry
+                    </button>
                   )}
                 </div>
+
+                {!readOnly && showManualForm && (
+                  <ManualLogForm
+                    key={selectedDate}
+                    initialDate={selectedDate > todayStr ? todayStr : selectedDate}
+                    initialSubject={selectedSubject}
+                    maxDate={todayStr}
+                    onSave={(log) => {
+                      onAddManualLog(log);
+                      setSelectedDate(log.date);
+                      setShowManualForm(false);
+                    }}
+                    onCancel={() => setShowManualForm(false)}
+                  />
+                )}
+
+                {selectedDayData.sessions.length === 0 ? (
+                  <div className="py-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/30 pitch:bg-zinc-950 px-4">
+                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-1">Nothing logged on this day</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500">
+                      {readOnly ? 'Tap a day with time on it to see its sessions.' : 'Use the Timer, or add a past session here.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-(--line) max-h-80 overflow-y-auto -mx-5 px-5">
+                    {selectedDayData.sessions
+                      .slice()
+                      .reverse()
+                      .map((sess) => {
+                        const subjObj = SUBJECTS.find((s) => s.id === sess.subjectId) || SUBJECTS[0];
+                        const sAccent = darkMode ? subjObj.darkAccent : subjObj.lightAccent;
+                        const timeStr = formatDate(new Date(sess.completedAt), { hour: '2-digit', minute: '2-digit' });
+                        return (
+                          <div key={sess.id} className="py-2.5 flex items-center justify-between gap-3 group">
+                            <span className="w-1 self-stretch rounded-full shrink-0" style={{ backgroundColor: sAccent }} />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
+                                {sess.chapter || subjObj.name}
+                              </div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                {subjObj.name} · <span className="capitalize">{sess.mode}</span> · {timeStr}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-sm tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                                {formatDurationHuman(sess.durationSeconds)}
+                              </span>
+                              {!readOnly &&
+                                (confirmDeleteId === sess.id ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setConfirmDeleteId(null);
+                                      onDeleteLog(sess.id);
+                                    }}
+                                    className="press h-8 px-3 rounded-full bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Delete?
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => askDelete(sess.id)}
+                                    title="Delete session log"
+                                    aria-label="Delete session log"
+                                    className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
             </aside>
           </div>

@@ -43,10 +43,10 @@ function levelFor(seconds: number, goalSeconds: number): 0 | 1 | 2 | 3 | 4 {
 // Day numbers use whichever text colour reads on that fill.
 const LEVEL_CELL = [
   'bg-slate-100 dark:bg-slate-800/45 pitch:bg-zinc-900 text-slate-400 dark:text-slate-500',
-  'bg-blue-200 dark:bg-blue-800 text-slate-700 dark:text-white',
-  'bg-blue-400 dark:bg-blue-600 text-slate-950 dark:text-white',
-  'bg-blue-600 dark:bg-blue-400 text-white dark:text-slate-950',
-  'bg-blue-800 dark:bg-blue-200 text-white dark:text-slate-950',
+  'bg-blue-200 dark:bg-blue-950 text-slate-700 dark:text-blue-200',
+  'bg-blue-400 dark:bg-blue-800 text-slate-950 dark:text-white',
+  'bg-blue-600 dark:bg-blue-600 text-white dark:text-white',
+  'bg-blue-800 dark:bg-blue-400 text-white dark:text-slate-950',
 ];
 
 type Tip = { x: number; y: number; title: string; lines: { color?: string; text: string }[] };
@@ -165,17 +165,17 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
         // A tap on empty space closes the tooltip
         if (!(e.target as HTMLElement).closest('button')) setTip(null);
       }}
-      className="@container relative bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-lg p-4 md:p-5 space-y-5"
+      className="@container relative card p-5 md:p-6 space-y-6"
     >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-display font-bold text-base text-slate-900 dark:text-slate-100">Your study year</h3>
+          <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">Your study year</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             April {session} – March {session + 1} · tap any day to see it
           </p>
         </div>
-        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 p-0.5">
+        <div className="inline-flex items-center gap-1 rounded-full bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 p-1">
           <button
             type="button"
             aria-label="Previous session"
@@ -184,11 +184,11 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
               setTip(null);
               setSession((s) => s - 1);
             }}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="px-1 text-sm font-semibold font-mono tabular-nums text-slate-800 dark:text-slate-100">
+          <span className="px-1 text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100">
             {session}–{String((session + 1) % 100).padStart(2, '0')}
           </span>
           <button
@@ -199,7 +199,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
               setTip(null);
               setSession((s) => s + 1);
             }}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -214,9 +214,9 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
           { label: 'Longest streak', value: `${data.longest} ${data.longest === 1 ? 'day' : 'days'}`, sub: 'in a row this session' },
           { label: 'Goal met', value: `${data.goalDays} ${data.goalDays === 1 ? 'day' : 'days'}`, sub: `${thirds[2]} or more` },
         ].map((s) => (
-          <div key={s.label} className="rounded-lg bg-slate-50 dark:bg-slate-900/60 pitch:bg-(--bg-inset) px-3 py-2.5 min-w-0">
+          <div key={s.label} className="rounded-2xl bg-slate-100/70 dark:bg-slate-800/35 pitch:bg-(--bg-inset) px-4 py-3 min-w-0">
             <div className="text-[11px] text-slate-500 dark:text-slate-400">{s.label}</div>
-            <div className="font-display text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">{s.value}</div>
+            <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">{s.value}</div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{s.sub}</div>
           </div>
         ))}
@@ -244,16 +244,12 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
               >
                 <div className="w-full flex-1 flex items-end">
                   <div
-                    className={`w-full rounded-t-[4px] transition-opacity group-hover:opacity-80 ${
-                      m.total > 0 ? accentBar : 'bg-slate-100 dark:bg-slate-800/70 pitch:bg-zinc-900'
-                    }`}
+                    className={`w-full rounded-md transition-opacity group-hover:opacity-80 ${ m.total > 0 ? accentBar : 'bg-slate-100 dark:bg-slate-800/70 pitch:bg-zinc-900' }`}
                     style={{ height: m.total > 0 ? `max(4px, ${pct * 100}%)` : '2px' }}
                   />
                 </div>
                 <span
-                  className={`text-[10px] font-mono leading-none ${
-                    isNow ? 'font-bold text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-500'
-                  }`}
+                  className={`text-[10px] tabular-nums leading-none ${ isNow ? 'font-bold text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-500' }`}
                 >
                   {formatDate(new Date(m.year, m.month, 1), { month: 'narrow' }, 'en-US')}
                 </span>
@@ -289,7 +285,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
                   <span className="font-normal text-slate-400 dark:text-slate-500">{m.year}</span>
                   {isNow && <span className={`inline-block w-1.5 h-1.5 rounded-full ml-1.5 align-middle ${accentBar}`} />}
                 </span>
-                <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                   {m.total > 0 ? formatDurationHuman(m.total) : m.future ? '' : '—'}
                 </span>
               </div>
@@ -323,19 +319,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
                         if (!d.future) onSelectDate(d.dateStr);
                       }}
                       style={examColor ? { boxShadow: `inset 0 0 0 2px ${examColor}` } : undefined}
-                      className={`aspect-square rounded-[4px] flex items-center justify-center text-[9px] @2xl:text-[10px] font-mono tabular-nums leading-none select-none ${
-                        d.future
-                          ? exam
-                            ? 'text-slate-800 dark:text-slate-100 font-semibold'
-                            : 'text-slate-300 dark:text-slate-600 border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800'
-                          : LEVEL_CELL[lvl]
-                      } ${d.future && !exam ? 'cursor-default' : 'cursor-pointer hover:brightness-110'} ${
-                        isSelected
-                          ? 'outline-2 outline-offset-1 outline-slate-900 dark:outline-white'
-                          : isToday
-                          ? 'outline-1 outline-offset-1 outline-slate-400 dark:outline-slate-500'
-                          : ''
-                      } ${isToday ? 'font-bold' : ''}`}
+                      className={`aspect-square rounded-[4px] flex items-center justify-center text-[9px] @2xl:text-[10px] tabular-nums leading-none select-none ${ d.future ? exam ? 'text-slate-800 dark:text-slate-100 font-semibold' : 'text-slate-300 dark:text-slate-600 border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800' : LEVEL_CELL[lvl] } ${d.future && !exam ? 'cursor-default' : 'cursor-pointer hover:brightness-110'} ${ isSelected ? 'outline-2 outline-offset-1 outline-slate-900 dark:outline-white' : isToday ? 'outline-1 outline-offset-1 outline-slate-400 dark:outline-slate-500' : '' } ${isToday ? 'font-bold' : ''}`}
                     >
                       {d.day}
                     </button>

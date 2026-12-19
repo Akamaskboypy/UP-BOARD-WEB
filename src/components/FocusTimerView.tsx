@@ -28,16 +28,15 @@ const PHASES = [
   { id: 'longBreak', label: 'Long break' },
 ] as const;
 
-const card =
-  'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-2xl';
+const card = 'card';
 const sectionLabel = 'text-xs font-medium text-slate-500 dark:text-slate-400';
 const segment = (on: boolean) =>
-  `flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+  `flex-1 px-3 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap ${
     on
-      ? 'bg-white dark:bg-slate-700 pitch:bg-zinc-800 text-slate-900 dark:text-white shadow-2xs'
+      ? 'bg-(--bg-surface) dark:bg-slate-700 pitch:bg-zinc-800 text-slate-900 dark:text-white shadow-sm'
       : 'text-slate-600 dark:text-slate-400 enabled:hover:text-slate-900 dark:enabled:hover:text-white'
   } enabled:cursor-pointer disabled:cursor-not-allowed`;
-const segmentTrack = 'flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 pitch:bg-zinc-900';
+const segmentTrack = 'flex p-1 rounded-full bg-slate-200/60 dark:bg-slate-800/60 pitch:bg-zinc-900';
 
 /** The Timer tab: a big dial with the controls under it, the timer setup, and today's sessions. */
 export default function FocusTimerView({
@@ -176,7 +175,7 @@ export default function FocusTimerView({
             {!isRunning && started && <span className="text-slate-400 dark:text-slate-500"> · paused</span>}
           </div>
           <div
-            className={`font-mono font-bold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-50 my-[2cqw] ${ringClockSize(clock)}`}
+            className={`font-display tabular-nums font-bold leading-none tracking-tight text-slate-900 dark:text-slate-50 my-[2cqw] ${ringClockSize(clock)}`}
             role="timer"
             aria-label={`${phaseLabel} ${clock}`}
           >
@@ -211,11 +210,7 @@ export default function FocusTimerView({
               disabled={!started}
               aria-label={confirmReset ? `Discard ${formatDurationHuman(elapsedFocusSeconds)}?` : 'Reset timer'}
               title="Reset"
-              className={`h-14 rounded-full inline-flex items-center justify-center gap-1.5 press cursor-pointer disabled:opacity-40 disabled:cursor-default ${
-                confirmReset
-                  ? 'px-4 bg-red-600 text-white text-sm font-medium'
-                  : 'w-14 border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 enabled:hover:bg-slate-50 dark:enabled:hover:bg-slate-800'
-              }`}
+              className={`h-14 rounded-full inline-flex items-center justify-center gap-1.5 press cursor-pointer disabled:opacity-40 disabled:cursor-default ${ confirmReset ? 'px-4 bg-red-600 text-white text-sm font-medium' : 'w-14 border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 enabled:hover:bg-slate-50 dark:enabled:hover:bg-slate-800' }`}
             >
               <RotateCcw className="w-5 h-5" />
               {confirmReset && <span>Discard {formatDurationHuman(elapsedFocusSeconds)}?</span>}
@@ -247,7 +242,7 @@ export default function FocusTimerView({
           <button
             type="button"
             onClick={onFinishAndLog}
-            className="w-full max-w-sm h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer press animate-fade-in"
+            className="w-full max-w-sm h-12 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer press animate-fade-in"
           >
             <Check className="w-4 h-4" />
             Finish &amp; save {formatDurationHuman(elapsedFocusSeconds)}
@@ -301,11 +296,7 @@ export default function FocusTimerView({
                         aria-pressed={on}
                         aria-label={`${p.focus} minutes focus, ${p.rest} minutes break`}
                         onClick={() => onChangePresetId(p.id)}
-                        className={`rounded-xl border px-2 py-2.5 text-center transition-colors enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
-                          on
-                            ? 'border-transparent ring-2'
-                            : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 enabled:hover:border-slate-300 dark:enabled:hover:border-slate-600'
-                        }`}
+                        className={`rounded-2xl border px-2 py-2.5 text-center transition-colors enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${ on ? 'border-transparent ring-2' : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 enabled:hover:border-slate-300 dark:enabled:hover:border-slate-600' }`}
                         style={on ? ({ '--tw-ring-color': accent } as React.CSSProperties) : undefined}
                       >
                         <div className="leading-none text-slate-900 dark:text-slate-100 whitespace-nowrap">
@@ -324,11 +315,7 @@ export default function FocusTimerView({
                     aria-pressed={presetId === 'custom'}
                     aria-label={`Custom: ${customFocusMins} minutes focus, ${customBreakMins} minutes break`}
                     onClick={() => onChangePresetId('custom')}
-                    className={`rounded-xl border px-2 py-2.5 text-center transition-colors enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
-                      presetId === 'custom'
-                        ? 'border-transparent ring-2'
-                        : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 enabled:hover:border-slate-300 dark:enabled:hover:border-slate-600'
-                    }`}
+                    className={`rounded-2xl border px-2 py-2.5 text-center transition-colors enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${ presetId === 'custom' ? 'border-transparent ring-2' : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 enabled:hover:border-slate-300 dark:enabled:hover:border-slate-600' }`}
                     style={presetId === 'custom' ? ({ '--tw-ring-color': accent } as React.CSSProperties) : undefined}
                   >
                     <div className="font-display text-base font-bold text-slate-900 dark:text-slate-100 leading-5">Custom</div>
@@ -353,7 +340,7 @@ export default function FocusTimerView({
                         onChange={(e) =>
                           onChangeCustomTimes(Math.max(1, Math.min(180, Number(e.target.value) || 25)), customBreakMins)
                         }
-                        className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black font-mono tabular-nums disabled:opacity-50"
+                        className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black tabular-nums disabled:opacity-50"
                       />
                       min
                     </label>
@@ -370,7 +357,7 @@ export default function FocusTimerView({
                         onChange={(e) =>
                           onChangeCustomTimes(customFocusMins, Math.max(1, Math.min(60, Number(e.target.value) || 5)))
                         }
-                        className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black font-mono tabular-nums disabled:opacity-50"
+                        className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black tabular-nums disabled:opacity-50"
                       />
                       min
                     </label>
@@ -399,11 +386,7 @@ export default function FocusTimerView({
                     type="button"
                     aria-pressed={on}
                     onClick={() => onChangeSelectedSubject(s.id)}
-                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${
-                      on
-                        ? 'border-transparent'
-                        : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
-                    }`}
+                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-full border text-sm font-medium transition-colors cursor-pointer ${ on ? 'border-transparent' : 'border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600' }`}
                     style={on ? { backgroundColor: a, color: onAccent } : undefined}
                   >
                     {!on && <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: a }} />}
@@ -422,7 +405,7 @@ export default function FocusTimerView({
               id="timer-chapter-select"
               value={selectedChapter}
               onChange={(e) => onChangeSelectedChapter(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 bg-white dark:bg-slate-900 pitch:bg-black text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-slate-400 dark:focus:border-slate-500"
+              className="w-full h-11 px-3.5 rounded-xl border border-(--line) bg-(--bg-surface) text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-(--a) focus:ring-4 focus:ring-(--a-soft) transition-[border-color,box-shadow]"
             >
               <option value="">Whole subject ({subject.name})</option>
               {subject.data.map((u, i) => (
@@ -449,7 +432,7 @@ export default function FocusTimerView({
           </div>
           <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden flex">
             <div
-              className="h-full bg-blue-500 dark:bg-blue-400"
+              className="h-full bg-(--a)"
               style={{ width: `${Math.min(100, (todaySeconds / (goalMin * 60)) * 100)}%` }}
             />
             {elapsedFocusSeconds > 0 && (
@@ -481,7 +464,7 @@ export default function FocusTimerView({
                         {l.mode === 'manual' ? ' · added' : ''}
                       </div>
                     </div>
-                    <span className="text-sm font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+                    <span className="text-sm tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
                       {formatDurationHuman(l.durationSeconds)}
                     </span>
                   </li>
@@ -505,7 +488,7 @@ export default function FocusTimerView({
             <button
               type="button"
               onClick={() => setShowForm(true)}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+              className="press inline-flex items-center gap-1.5 h-9 px-3 -ml-3 rounded-full text-sm font-semibold text-(--a-text) hover:bg-(--a-soft) cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Add a past session

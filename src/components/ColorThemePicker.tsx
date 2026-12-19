@@ -26,15 +26,11 @@ export default function ColorThemePicker({ value, onChange, mode }: ColorThemePi
             role="radio"
             aria-checked={active}
             onClick={() => onChange(t.id)}
-            className={`rounded-xl p-1.5 border text-left cursor-pointer transition-colors ${
-              active
-                ? 'border-blue-500 ring-2 ring-blue-500/30'
-                : 'border-slate-200 dark:border-slate-800 pitch:border-zinc-800 hover:border-slate-300 dark:hover:border-slate-700'
-            }`}
+            className={`rounded-2xl p-1.5 border text-left cursor-pointer transition-[border-color,box-shadow] press ${ active ? 'border-(--a) ring-4 ring-(--a-soft)' : 'border-(--line) hover:border-slate-300 dark:hover:border-slate-700' }`}
           >
-            <div className="relative h-14 rounded-lg p-1.5" style={{ backgroundColor: page }}>
+            <div className="relative h-14 rounded-xl p-1.5" style={{ backgroundColor: page }}>
               <div
-                className="h-full rounded-md p-1.5 flex flex-col justify-between"
+                className="h-full rounded-lg p-1.5 flex flex-col justify-between"
                 style={{ backgroundColor: card, boxShadow: isDark ? 'none' : '0 0 0 1px rgba(15,23,42,0.06)' }}
               >
                 <div className="h-1.5 w-3/5 rounded-full" style={{ backgroundColor: accent }} />

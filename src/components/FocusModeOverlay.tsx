@@ -86,7 +86,7 @@ export default function FocusModeOverlay({
       className="fixed inset-0 z-[60] bg-(--focus-bg) text-slate-100 flex flex-col select-none pt-safe pb-safe animate-fade-in"
     >
       <div className="flex items-center justify-between gap-4 px-6 pt-5">
-        <div className="text-xs font-mono uppercase tracking-[0.2em] text-slate-500">{todayLabel}</div>
+        <div className="text-xs tabular-nums uppercase tracking-[0.2em] text-slate-500">{todayLabel}</div>
         <button
           type="button"
           onClick={onClose}
@@ -111,7 +111,7 @@ export default function FocusModeOverlay({
             {!isRunning && started && <span className="text-slate-500"> · paused</span>}
           </div>
           <div
-            className={`mt-[2cqw] font-mono font-bold tabular-nums leading-none tracking-tight ${ringClockSize(clock)}`}
+            className={`mt-[2cqw] tabular-nums font-bold leading-none tracking-tight ${ringClockSize(clock)}`}
             aria-live="off"
           >
             {clock}

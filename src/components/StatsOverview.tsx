@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Clock, Sparkles } from 'lucide-react';
-import { SUBJECTS } from '../constants';
-import type { StudySessionLog, SubjectCode } from '../types';
+import { SUBJECTS, subjectStages } from '../constants';
+import type { ProgressState, StudySessionLog, SubjectCode } from '../types';
 import { formatDurationHuman, getLocalDateString } from '../time';
 import type { SubjectSummary } from './HomeDashboard';
 
@@ -11,10 +10,10 @@ interface StatsOverviewProps {
   globalStats: { doneCh: number; totalCh: number; pct: number; earnedMarks: number; totalMarks: number };
   getSubjectProgress: (id: SubjectCode) => SubjectSummary;
   onOpenSubject: (id: SubjectCode) => void;
+  progress: ProgressState;
 }
 
-const card =
-  'bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 rounded-2xl p-5';
+const card = 'card p-5 md:p-6';
 
 type Range = 7 | 30 | 0;
 
@@ -25,8 +24,21 @@ export default function StatsOverview({
   globalStats,
   getSubjectProgress,
   onOpenSubject,
+  progress,
 }: StatsOverviewProps) {
   const [range, setRange] = useState<Range>(7);
+  // Chapters done / revised / previous-year questions practised, across every subject
+  const stages = useMemo(
+    () =>
+      SUBJECTS.reduce(
+        (acc, s) => {
+          const st = subjectStages(s, progress);
+          return { done: acc.done + st.done, revised: acc.revised + st.revised, practised: acc.practised + st.practised, total: acc.total + st.total };
+        },
+        { done: 0, revised: 0, practised: 0, total: 0 }
+      ),
+    [progress]
+  );
 
   const timeBySubject = useMemo(() => {
     let from = '';
@@ -50,16 +62,17 @@ export default function StatsOverview({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <section className={card}>
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-slate-400" />
-            Marks covered
-          </h2>
-          <span className="text-sm font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            {globalStats.earnedMarks}/{globalStats.totalMarks}
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">Marks covered</h2>
+          <span className="font-display text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
+            {globalStats.earnedMarks}
+            <span className="text-sm font-medium text-slate-400 dark:text-slate-500">/{globalStats.totalMarks}</span>
           </span>
         </div>
-        <div className="space-y-3.5">
+        <div className="mt-1 mb-5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+          {stages.done}/{stages.total} chapters done · {stages.revised} revised · {stages.practised} PYQs practised
+        </div>
+        <div className="space-y-4">
           {SUBJECTS.map((s) => {
             const st = getSubjectProgress(s.id);
             const accent = isDark ? s.darkAccent : s.lightAccent;
@@ -73,11 +86,11 @@ export default function StatsOverview({
               >
                 <div className="flex items-center justify-between gap-2 text-sm mb-1.5">
                   <span className="font-medium text-slate-800 dark:text-slate-200 group-hover:underline">{s.name}</span>
-                  <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  <span className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
                     {st.earnedMarks}/{st.totalMarks}M · {st.n}/{st.total} ch
                   </span>
                 </div>
-                <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden">
+                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden">
                   <div
                     className="h-full rounded-full transition-[width] duration-500"
                     style={{ width: `${pct}%`, backgroundColor: accent }}
@@ -90,12 +103,9 @@ export default function StatsOverview({
       </section>
 
       <section className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-2">
-            <Clock className="w-4 h-4 text-slate-400" />
-            Time by subject
-          </h2>
-          <div className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-slate-900 pitch:bg-zinc-900 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">Time by subject</h2>
+          <div className="inline-flex p-1 rounded-full bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 text-xs">
             {(
               [
                 [7, '7 days'],
@@ -107,11 +117,8 @@ export default function StatsOverview({
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
-                className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
-                  range === r
-                    ? 'bg-white dark:bg-(--bg-surface) pitch:bg-black text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
+                aria-pressed={range === r}
+                className={`h-7 px-3 rounded-full font-medium cursor-pointer transition-colors ${ range === r ? 'bg-(--bg-surface) text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200' }`}
               >
                 {label}
               </button>
@@ -121,7 +128,7 @@ export default function StatsOverview({
         {totalTime === 0 ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">No study time logged in this period.</p>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             {SUBJECTS.map((s) => {
               const sec = timeBySubject[s.id];
               const accent = isDark ? s.darkAccent : s.lightAccent;
@@ -129,11 +136,11 @@ export default function StatsOverview({
                 <div key={s.id}>
                   <div className="flex items-center justify-between gap-2 text-sm mb-1.5">
                     <span className="font-medium text-slate-800 dark:text-slate-200">{s.name}</span>
-                    <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
                       {formatDurationHuman(sec)} · {Math.round((sec / totalTime) * 100)}%
                     </span>
                   </div>
-                  <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden">
+                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 pitch:bg-zinc-900 overflow-hidden">
                     <div
                       className="h-full rounded-full transition-[width] duration-500"
                       style={{ width: `${(sec / maxTime) * 100}%`, backgroundColor: accent }}

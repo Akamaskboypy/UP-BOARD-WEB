@@ -84,7 +84,7 @@ export default function ShareWithParentsModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-mono text-emerald-600 dark:text-emerald-400 mb-1">
+            <div className="inline-flex items-center gap-1.5 text-xs tabular-nums text-emerald-600 dark:text-emerald-400 mb-1">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Read-Only · Zero Personal Data</span>
             </div>
@@ -126,7 +126,7 @@ export default function ShareWithParentsModal({
                   readOnly
                   value={shareUrl}
                   onClick={(e) => (e.target as HTMLInputElement).select()}
-                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900 pitch:bg-black font-mono text-xs text-slate-800 dark:text-slate-200 focus:outline-none"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900 pitch:bg-black tabular-nums text-xs text-slate-800 dark:text-slate-200 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -159,7 +159,7 @@ export default function ShareWithParentsModal({
             </div>
 
             {resetSuccess && (
-              <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400">
+              <div className="text-xs tabular-nums text-emerald-600 dark:text-emerald-400">
                 New link generated. The previous link has been deleted and deactivated.
               </div>
             )}
