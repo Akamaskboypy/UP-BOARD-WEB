@@ -1,41 +1,39 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  signInWithPopup,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signOut,
-  User,
-} from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  deleteDoc,
-  onSnapshot,
-  getDocFromServer,
-} from 'firebase/firestore';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense, type CSSProperties } from 'react';
+import type { User } from 'firebase/auth';
 import {
   BookOpen,
-  CalendarClock,
+  CalendarDays,
+  ChartColumn,
+  House,
   Check,
   ChevronsDownUp,
   ChevronsUpDown,
-  LogOut,
-  Menu,
+  Maximize2,
   Pause,
   Play,
   RotateCcw,
   Search,
-  Share2,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Timer,
   X,
 } from 'lucide-react';
-import { SUBJECTS } from './constants';
 import {
+  SUBJECTS,
+  Stage,
+  chapterKey,
+  daysUntil,
+  migrateProgress,
+  stageOf,
+  stageValue,
+  subjectStages,
+  syllabusUnitCount,
+  unitLabel,
+  unitProgress,
+} from './constants';
+import {
+  ColorTheme,
   PomodoroPhase,
   PomodoroPresetId,
   ProgressState,
@@ -46,22 +44,84 @@ import {
   ThemeMode,
   TimerMode,
 } from './types';
-import SubjectCard from './components/SubjectCard';
-import AnalyticsInspector from './components/AnalyticsInspector';
-import StudyTimerCalendarView, {
-  formatClockDigits,
-  formatDurationHuman,
-  getLocalDateString,
-} from './components/StudyTimerCalendarView';
-import ShareWithParentsModal from './components/ShareWithParentsModal';
-import ThemeSwitcher from './components/ThemeSwitcher';
-import firebaseConfig from '../firebase-applet-config.json';
+import { DEFAULT_COLOR_THEME, savedColorTheme } from './themes';
 
-// Initialize Firebase
+const THEMES_V2_KEY = 'upboard_themes_v2';
+import SubjectCard from './components/SubjectCard';
+import SubjectSidePanel from './components/SubjectSidePanel';
+import type { StudyTimerCalendarViewProps } from './components/StudyTimerCalendarView';
+import { formatClockDigits, formatDurationHuman, getLocalDateString } from './time';
+import ThemeSwitcher from './components/ThemeSwitcher';
+import FocusTimerView from './components/FocusTimerView';
+import { BackupData, backupFileName, describeMerge, makeBackupJson, mergeBackup, takeDailySnapshot } from './backup';
+import HomeDashboard from './components/HomeDashboard';
+import { ProgressRing } from './components/charts';
+import AppMark from './components/AppMark';
+import firebaseConfig from '../firebase-applet-config.json';
+import {
+  applySystemBarsTheme,
+  ensureNotificationPermission,
+  hapticSuccess,
+  hapticTap,
+  isNativeApp,
+  minimizeApp,
+  saveTextFile,
+  nativeGoogleIdToken,
+  nativeGoogleSignOut,
+  onAppResume,
+  onBackButton,
+  setFocusSystemUi,
+  StudyApp,
+  hideSplash,
+} from './native';
+import type { NativeAction, NativeTimerSnapshot } from './native';
+import { formatDate } from './format';
+
+// Screens that aren't on the first page load in the background after it has drawn
+const loadStatsOverview = () => import('./components/StatsOverview');
+const loadCalendarView = () => import('./components/StudyTimerCalendarView');
+const StatsOverview = lazy(loadStatsOverview);
+const StudyTimerCalendarView = lazy(loadCalendarView);
+const FocusModeOverlay = lazy(() => import('./components/FocusModeOverlay'));
+const AppSettingsModal = lazy(() => import('./components/AppSettingsModal'));
+const ShareWithParentsModal = lazy(() => import('./components/ShareWithParentsModal'));
+
+// Firebase is loaded on demand (see cloud.ts); with the placeholder config the app runs on local storage only
 const isDummyConfig = firebaseConfig.apiKey === 'DUMMY_API_KEY';
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = isDummyConfig ? null : getFirestore(app, firebaseConfig.firestoreDatabaseId);
+type Cloud = typeof import('./cloud');
+let cloud: Cloud | null = null;
+let cloudPromise: Promise<Cloud> | null = null;
+function loadCloud(): Promise<Cloud> {
+  if (!cloudPromise) {
+    cloudPromise = import('./cloud').then(
+      (m) => (cloud = m),
+      (e) => {
+        cloudPromise = null; // let the next attempt try again
+        throw e;
+      }
+    );
+  }
+  return cloudPromise;
+}
+
+// Who was signed in last time, so a returning student sees their saved data at once while Firebase
+// checks the sign-in in the background (it asks Google's servers first, which can take seconds)
+const SIGNED_IN_KEY = 'upboard_signed_in';
+type CachedProfile = { name: string | null; photo: string | null };
+function readCachedProfile(): CachedProfile | null {
+  if (isDummyConfig) return null;
+  try {
+    const raw = localStorage.getItem(SIGNED_IN_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    return {
+      name: typeof v?.name === 'string' ? v.name : null,
+      photo: typeof v?.photo === 'string' && v.photo.startsWith('https://') ? v.photo : null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 enum OperationType {
   CREATE = 'create',
@@ -78,13 +138,11 @@ interface FirestoreErrorInfo {
   path: string | null;
   authInfo: {
     userId?: string | null;
-    email?: string | null;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
     tenantId?: string | null;
     providerInfo?: {
       providerId?: string | null;
-      email?: string | null;
     }[];
   };
 }
@@ -94,18 +152,17 @@ function logFirestoreError(
   operationType: OperationType,
   path: string | null
 ) {
+  const currentUser = cloud?.auth.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
-          email: provider.email,
         })) || [],
     },
     operationType,
@@ -145,16 +202,9 @@ function buildSharedProgressPayload(
     let sTotalMarks = 0;
 
     subj.data.forEach((unit) => {
-      const unitTotal = unit.chapters.length;
-      let unitDone = 0;
-      unit.chapters.forEach((ch) => {
-        sTotal++;
-        const k = `${subj.id}__${ch.trim().replace(/\s+/g, '_')}`;
-        if (progressState[k]) {
-          sDone++;
-          unitDone++;
-        }
-      });
+      const { done: unitDone, total: unitTotal } = unitProgress(subj.id, unit, progressState);
+      sTotal += unitTotal;
+      sDone += unitDone;
       const m = unit.marks || 0;
       sTotalMarks += m;
       if (unitTotal > 0) {
@@ -379,6 +429,25 @@ function loadInitialTimerState(): PersistedTimerState & {
         ? parsed.lastHeartbeatMs
         : runStartedAtMs || Date.now();
 
+    // Android app: the timer keeps running while the app is closed (native notification + alarm),
+    // so restore it exactly as it was instead of stopping it.
+    if (isNativeApp && !pendingCloseLog) {
+      const restored: PersistedTimerState = {
+        timerMode,
+        pomodoroPhase,
+        presetId,
+        customFocusMins,
+        customBreakMins,
+        timerSubject,
+        timerChapter,
+        isRunning: runStartedAtMs !== null,
+        accumulatedSeconds,
+        runStartedAtMs,
+        lastHeartbeatMs: Date.now(),
+      };
+      return { ...restored, pendingCloseLog: null };
+    }
+
     // Fallback if app/PWA was force-killed without firing beforeunload/pagehide:
     // recover elapsed time only up to lastHeartbeatMs (never count time while app was closed)
     // and ensure the timer starts stopped on reopen.
@@ -440,14 +509,14 @@ export default function App() {
 
   const isParentView = Boolean(parentRouteToken);
 
-  const [workspaceView, setWorkspaceView] = useState<'curriculum' | 'timer_calendar'>('curriculum');
+  const [workspaceView, setWorkspaceView] = useState<'home' | 'curriculum' | 'timer' | 'stats'>('home');
   const [activeTab, setActiveTab] = useState<SubjectCode>('phy');
 
   const [progress, setProgress] = useState<ProgressState>(() => {
     if (isParentView) return {};
     try {
       const saved = localStorage.getItem('upboard_progress');
-      return saved ? JSON.parse(saved) : {};
+      return saved ? migrateProgress(JSON.parse(saved)) : {};
     } catch {
       return {};
     }
@@ -469,6 +538,8 @@ export default function App() {
     return localStorage.getItem('upboard_parent_token') || null;
   });
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [focusModeOpen, setFocusModeOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [isUpdatingShareLink, setIsUpdatingShareLink] = useState(false);
 
   // Parent View Loading / Not Found State
@@ -478,6 +549,25 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(isDummyConfig || isParentView);
+  const [cachedProfile] = useState<CachedProfile | null>(() => (isParentView ? null : readCachedProfile()));
+  // Signed in last time and Firebase hasn't answered yet: show the app from local data meanwhile
+  const awaitingKnownUser = !isAuthReady && cachedProfile !== null;
+  const showingLoader = (!isAuthReady && !awaitingKnownUser) || parentViewLoading;
+  useEffect(() => {
+    if (showingLoader) return;
+    hideSplash();
+    // Have the Stats screen ready before it's opened
+    const t = setTimeout(() => {
+      loadStatsOverview();
+      loadCalendarView();
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [showingLoader]);
+  const awaitingKnownUserRef = useRef(awaitingKnownUser);
+  awaitingKnownUserRef.current = awaitingKnownUser;
+  // Changes made in that window are merged into the cloud copy once it arrives
+  const unsyncedLocalEditsRef = useRef(false);
+  const saveWorkspaceRef = useRef<(p: ProgressState, l: StudySessionLog[]) => void>(() => {});
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [syncStatus, setSyncStatus] = useState<{
@@ -504,6 +594,21 @@ export default function App() {
     return 'light';
   });
   const isDark = theme !== 'light';
+  const [colorTheme, setColorTheme] = useState<ColorTheme>(() => {
+    try {
+      const raw = localStorage.getItem('upboard_color_theme');
+      // 1.0.13 redesigned the themes: the old default (Blue, now still in Settings) moves to Phoenix once
+      if (localStorage.getItem(THEMES_V2_KEY) !== '1') {
+        localStorage.setItem(THEMES_V2_KEY, '1');
+        if (raw === null || raw === 'classic') return DEFAULT_COLOR_THEME;
+      }
+      const saved = savedColorTheme(raw);
+      if (saved) return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_COLOR_THEME;
+  });
 
   // Workspace UI Filters & State
   const [searchQuery, setSearchQuery] = useState('');
@@ -511,7 +616,6 @@ export default function App() {
   const [branchFilter, setBranchFilter] = useState<'all' | 'Physical' | 'Inorganic' | 'Organic'>('all');
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>({});
   const [highlightedUnit, setHighlightedUnit] = useState<number | null>(null);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [confirmResetSubject, setConfirmResetSubject] = useState(false);
 
   // Persistent Drift-Free Timer Engine State (restored across reloads & closes)
@@ -541,6 +645,8 @@ export default function App() {
   const [tickNowMs, setTickNowMs] = useState<number>(() => Date.now());
   const [cloudHydrated, setCloudHydrated] = useState<boolean>(isDummyConfig || isParentView);
   const [timerRecoveryNotice, setTimerRecoveryNotice] = useState<string | null>(null);
+  // Android app: wait until the native timer state is merged in before completing Pomodoros or syncing back
+  const [nativeTimerReady, setNativeTimerReady] = useState<boolean>(!isNativeApp);
   const [pendingCloseLog, setPendingCloseLog] = useState<PendingCloseLog | null>(
     initialTimer?.pendingCloseLog ?? null
   );
@@ -581,7 +687,7 @@ export default function App() {
   const parentShareTokenRef = useRef(parentShareToken);
   parentShareTokenRef.current = parentShareToken;
 
-  // Sync theme classes ('dark', 'pitch') and browser theme-color with documentElement
+  // Sync theme classes ('dark', 'pitch'), the colour theme (data-theme) and the browser / Android bar colours
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark' || theme === 'pitch') {
@@ -594,61 +700,82 @@ export default function App() {
     } else {
       root.classList.remove('pitch');
     }
+    if (colorTheme === 'classic') {
+      // Blue uses Tailwind's own palette, the :root defaults in themes.css
+      delete root.dataset.theme;
+    } else {
+      root.dataset.theme = colorTheme;
+    }
 
-    localStorage.setItem('upboard_theme', theme);
-    localStorage.setItem('upboard_darkmode', JSON.stringify(theme !== 'light'));
+    try {
+      localStorage.setItem('upboard_theme', theme);
+      localStorage.setItem('upboard_darkmode', JSON.stringify(theme !== 'light'));
+      localStorage.setItem('upboard_color_theme', colorTheme);
+    } catch {
+      // Ignore storage errors
+    }
+
+    // themes.css defines every page colour as #RRGGBB, so this is ready for Android and theme-color
+    const pageColor = getComputedStyle(root).getPropertyValue('--bg-canvas').trim();
+    applySystemBarsTheme(theme, pageColor);
 
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute(
-        'content',
-        theme === 'pitch' ? '#000000' : theme === 'dark' ? '#0B0F17' : '#F8FAFC'
-      );
+    if (metaThemeColor && pageColor) {
+      metaThemeColor.setAttribute('content', pageColor);
     }
-  }, [theme]);
-
-  // Validate connection to Firestore on boot
-  useEffect(() => {
-    if (isDummyConfig || !db) return;
-    async function testConnection() {
-      try {
-        await getDocFromServer(doc(db!, 'test', 'connection'));
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('the client is offline')) {
-          console.error('Please check your Firebase configuration.');
-        }
-      }
-    }
-    testConnection();
-  }, []);
+  }, [theme, colorTheme]);
 
   const [avatarImgError, setAvatarImgError] = useState(false);
 
   // Initialize Auth (for student workspace)
   useEffect(() => {
     if (isDummyConfig || isParentView) return;
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      if (!u) {
-        setCloudHydrated(false);
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    loadCloud().then(
+      ({ auth, onAuthStateChanged }) => {
+        if (cancelled) return;
+        unsubscribe = onAuthStateChanged(auth, (u) => {
+          setUser(u);
+          try {
+            if (u) {
+              const photo = u.photoURL || u.providerData?.[0]?.photoURL || null;
+              localStorage.setItem(SIGNED_IN_KEY, JSON.stringify({ name: u.displayName || null, photo }));
+            } else {
+              localStorage.removeItem(SIGNED_IN_KEY);
+            }
+          } catch {
+            // Storage full or blocked: the app just waits for Firebase next time
+          }
+          if (!u) {
+            setCloudHydrated(false);
+          }
+          setAvatarImgError(false);
+          setIsAuthReady(true);
+        });
+      },
+      () => {
+        // Firebase failed to load: show the sign-in screen, whose button tries again
+        if (!cancelled) setIsAuthReady(true);
       }
-      setAvatarImgError(false);
-      setIsAuthReady(true);
-    });
-    return () => unsubscribe();
+    );
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [isParentView]);
 
   // Subscribe to /shared_progress/{token} when in Parent View (no login required)
   useEffect(() => {
     if (!isParentView || !parentRouteToken) return;
 
-    if (isDummyConfig || !db) {
+    if (isDummyConfig) {
       // LocalStorage fallback when running in local/dummy Firebase config
       const savedShared = localStorage.getItem(`upboard_shared_${parentRouteToken}`);
       if (savedShared) {
         try {
           const parsed = JSON.parse(savedShared) as SharedProgressDocument;
-          setProgress(parsed.state || {});
+          setProgress(migrateProgress(parsed.state || {}));
           setStudyLogs(Array.isArray(parsed.studyLogs) ? parsed.studyLogs : []);
           setParentLastUpdated(parsed.updatedAt || null);
           setParentViewNotFound(false);
@@ -664,14 +791,16 @@ export default function App() {
 
     setParentViewLoading(true);
     const sharedPath = `shared_progress/${parentRouteToken}`;
-    const sharedRef = doc(db, 'shared_progress', parentRouteToken);
-
-    const unsubscribe = onSnapshot(
-      sharedRef,
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    loadCloud().then(({ db, doc, onSnapshot }) => {
+      if (cancelled) return;
+      unsubscribe = onSnapshot(
+      doc(db, 'shared_progress', parentRouteToken),
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as SharedProgressDocument;
-          setProgress(data.state || {});
+          setProgress(migrateProgress(data.state || {}));
           setStudyLogs(Array.isArray(data.studyLogs) ? data.studyLogs : []);
           setParentLastUpdated(data.updatedAt || null);
           setParentViewNotFound(false);
@@ -685,9 +814,17 @@ export default function App() {
         setParentViewNotFound(true);
         setParentViewLoading(false);
       }
-    );
+      );
+    }, () => {
+      if (cancelled) return;
+      setParentViewNotFound(true);
+      setParentViewLoading(false);
+    });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [isParentView, parentRouteToken]);
 
   const handleGoogleSignIn = async () => {
@@ -695,12 +832,34 @@ export default function App() {
     setIsSigningIn(true);
     setAuthError(null);
     try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      const { auth, GoogleAuthProvider, signInWithCredential, signInWithPopup } = await loadCloud();
+      if (isNativeApp) {
+        // Android app: native Google account picker, then hand the token to Firebase
+        const idToken = await nativeGoogleIdToken(firebaseConfig.oAuthClientId);
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+      } else {
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
+      }
     } catch (error: unknown) {
       console.error('Error signing in with Google:', error);
       const errObj = error as { code?: string; message?: string };
-      if (errObj.code === 'auth/popup-closed-by-user') {
+      const msg = (errObj.message || '').toLowerCase();
+      if (
+        isNativeApp &&
+        (msg.includes('developer') ||
+          msg.includes('10:') ||
+          msg.includes('[16]') ||
+          msg.includes('reauth') ||
+          msg.includes('no credential'))
+      ) {
+        // Google does not recognise this app (package name + signing SHA-1 not registered in Firebase)
+        setAuthError(
+          'Google sign-in is not set up for this app yet. In the Firebase console, add an Android app with package name io.github.akamaskboypy.upboard and this app\'s SHA-1 fingerprint, then try again.'
+        );
+      } else if (isNativeApp && msg.includes('cancel')) {
+        setAuthError('Sign-in was cancelled. Please try again.');
+      } else if (errObj.code === 'auth/popup-closed-by-user') {
         setAuthError('Sign-in popup was closed before completing. Please try again.');
       } else {
         setAuthError(errObj.message || 'Failed to sign in. Please try again.');
@@ -712,11 +871,15 @@ export default function App() {
 
   // Sync student's private workspace (`state`, `studyLogs`, `parentShareToken`) with Firestore
   useEffect(() => {
-    if (isDummyConfig || isParentView || !user || !isAuthReady || !db) return;
+    if (isDummyConfig || isParentView || !user || !isAuthReady) return;
 
     setSyncStatus({ status: 'syncing', text: 'Syncing...' });
     const docPath = `artifacts/upboard-checklist/users/${user.uid}/progress/upboard_5subj_tasks`;
-    const docRef = doc(
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    loadCloud().then(({ db, doc, onSnapshot }) => {
+      if (cancelled) return;
+      const docRef = doc(
       db,
       'artifacts',
       'upboard-checklist',
@@ -726,14 +889,34 @@ export default function App() {
       'upboard_5subj_tasks'
     );
 
-    const unsubscribe = onSnapshot(
+      unsubscribe = onSnapshot(
       docRef,
       (snap) => {
+        if (unsyncedLocalEditsRef.current) {
+          // Edits made while the sign-in was being checked: merge them into the cloud copy and save
+          unsyncedLocalEditsRef.current = false;
+          const data = snap.exists() ? snap.data() : {};
+          const merged = mergeBackup(
+            migrateProgress(data.state || {}),
+            Array.isArray(data.studyLogs) ? data.studyLogs : [],
+            { progress: progressRef.current, studyLogs: studyLogsRef.current }
+          );
+          if (typeof data.parentShareToken === 'string' && data.parentShareToken) {
+            setParentShareToken(data.parentShareToken);
+            localStorage.setItem('upboard_parent_token', data.parentShareToken);
+          }
+          setProgress(merged.progress);
+          setStudyLogs(merged.studyLogs);
+          saveWorkspaceRef.current(merged.progress, merged.studyLogs);
+          setCloudHydrated(true);
+          return;
+        }
         if (snap.exists()) {
           const data = snap.data();
           if (data.state) {
-            setProgress(data.state);
-            localStorage.setItem('upboard_progress', JSON.stringify(data.state));
+            const migratedState = migrateProgress(data.state);
+            setProgress(migratedState);
+            localStorage.setItem('upboard_progress', JSON.stringify(migratedState));
           }
           if (Array.isArray(data.studyLogs)) {
             setStudyLogs(data.studyLogs);
@@ -745,7 +928,7 @@ export default function App() {
           }
           setSyncStatus({
             status: 'synced',
-            text: `Synced · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+            text: `Synced · ${formatDate(new Date(), { hour: '2-digit', minute: '2-digit' })}`,
           });
         } else {
           setSyncStatus({ status: 'synced', text: 'Cloud Ready' });
@@ -757,9 +940,15 @@ export default function App() {
         setSyncStatus({ status: 'error', text: 'Sync failed' });
         setCloudHydrated(true);
       }
-    );
+      );
+    }, () => {
+      if (!cancelled) setSyncStatus({ status: 'error', text: 'Sync failed' });
+    });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [user, isAuthReady, isParentView]);
 
   // Background sync helper for shared_progress/{token}
@@ -775,9 +964,10 @@ export default function App() {
 
       localStorage.setItem(`upboard_shared_${activeToken}`, JSON.stringify(payload));
 
-      if (isDummyConfig || !user || !isAuthReady || !db) return;
+      if (isDummyConfig || !user || !isAuthReady) return;
       const sharedPath = `shared_progress/${activeToken}`;
       try {
+        const { db, doc, setDoc } = await loadCloud();
         await setDoc(doc(db, 'shared_progress', activeToken), payload);
       } catch (e) {
         logFirestoreError(e, OperationType.WRITE, sharedPath);
@@ -816,22 +1006,25 @@ export default function App() {
         ...(l.chapter ? { chapter: String(l.chapter) } : {}),
       }));
 
-      // Automatically update shared_progress/{token} in the background if a parent link exists
-      if (tokenToUse) {
-        syncSharedProgressInBackground(tokenToUse, newProgress, sanitizedLogs);
-      }
-
       if (isDummyConfig) {
+        if (tokenToUse) {
+          syncSharedProgressInBackground(tokenToUse, newProgress, sanitizedLogs);
+        }
         setSyncStatus({
           status: 'synced',
-          text: `Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+          text: `Saved · ${formatDate(new Date(), { hour: '2-digit', minute: '2-digit' })}`,
         });
         return;
       }
-      if (!user || !isAuthReady || !db) return;
+      if (!user || !isAuthReady) {
+        // Saved on this device; sent to the cloud once the sign-in check finishes
+        if (awaitingKnownUserRef.current) unsyncedLocalEditsRef.current = true;
+        return;
+      }
       setSyncStatus({ status: 'syncing', text: 'Saving...' });
       const docPath = `artifacts/upboard-checklist/users/${user.uid}/progress/upboard_5subj_tasks`;
       try {
+        const { db, doc, setDoc } = await loadCloud();
         const docRef = doc(
           db,
           'artifacts',
@@ -850,9 +1043,14 @@ export default function App() {
           },
           { merge: true }
         );
+        // Update shared_progress/{token} only after the private workspace records the token:
+        // Firestore rules only allow writing the share document whose token matches it.
+        if (tokenToUse) {
+          syncSharedProgressInBackground(tokenToUse, newProgress, sanitizedLogs);
+        }
         setSyncStatus({
           status: 'synced',
-          text: `Synced · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+          text: `Synced · ${formatDate(new Date(), { hour: '2-digit', minute: '2-digit' })}`,
         });
       } catch (e) {
         logFirestoreError(e, OperationType.WRITE, docPath);
@@ -861,6 +1059,7 @@ export default function App() {
     },
     [user, isAuthReady, isParentView, syncSharedProgressInBackground]
   );
+  saveWorkspaceRef.current = saveWorkspaceToCloud;
 
   // Generate a new secret parent link or reset/delete the existing one
   const handleGenerateOrResetParentLink = useCallback(async () => {
@@ -873,9 +1072,10 @@ export default function App() {
       // 1. Delete old shared_progress document so the old link immediately stops working
       if (oldToken) {
         localStorage.removeItem(`upboard_shared_${oldToken}`);
-        if (!isDummyConfig && user && db) {
+        if (!isDummyConfig && user) {
           const oldPath = `shared_progress/${oldToken}`;
           try {
+            const { db, doc, deleteDoc } = await loadCloud();
             await deleteDoc(doc(db, 'shared_progress', oldToken));
           } catch (e) {
             logFirestoreError(e, OperationType.DELETE, oldPath);
@@ -888,7 +1088,7 @@ export default function App() {
       parentShareTokenRef.current = newToken;
       localStorage.setItem('upboard_parent_token', newToken);
 
-      await syncSharedProgressInBackground(newToken, progressRef.current, studyLogsRef.current);
+      // saveWorkspaceToCloud records the new token privately first, then creates the shared document
       await saveWorkspaceToCloud(progressRef.current, studyLogsRef.current, newToken);
     } finally {
       setIsUpdatingShareLink(false);
@@ -936,16 +1136,44 @@ export default function App() {
     [saveWorkspaceToCloud, isParentView]
   );
 
+  // The last deleted session, kept for a few seconds so it can be restored with Undo
+  const [deletedLog, setDeletedLog] = useState<{ log: StudySessionLog; index: number } | null>(null);
+
   const handleDeleteStudyLog = useCallback(
     (id: string) => {
       if (isParentView) return;
+      const index = studyLogsRef.current.findIndex((l) => l.id === id);
+      if (index < 0) return;
+      const removed = studyLogsRef.current[index];
       const updated = studyLogsRef.current.filter((l) => l.id !== id);
       studyLogsRef.current = updated;
       setStudyLogs(updated);
       saveWorkspaceToCloud(progressRef.current, updated);
+      setDeletedLog({ log: removed, index });
     },
     [saveWorkspaceToCloud, isParentView]
   );
+
+  const handleUndoDelete = useCallback(() => {
+    if (!deletedLog || isParentView) return;
+    const current = studyLogsRef.current;
+    if (current.some((l) => l.id === deletedLog.log.id)) {
+      setDeletedLog(null);
+      return;
+    }
+    const restored = [...current];
+    restored.splice(Math.min(deletedLog.index, restored.length), 0, deletedLog.log);
+    studyLogsRef.current = restored;
+    setStudyLogs(restored);
+    saveWorkspaceToCloud(progressRef.current, restored);
+    setDeletedLog(null);
+  }, [deletedLog, isParentView, saveWorkspaceToCloud]);
+
+  useEffect(() => {
+    if (!deletedLog) return;
+    const t = window.setTimeout(() => setDeletedLog(null), 10000);
+    return () => window.clearTimeout(t);
+  }, [deletedLog]);
 
   // Keep a synchronous ref of the active timer state so pagehide/beforeunload never lose progress
   const timerSnapshotRef = useRef<Omit<PersistedTimerState, 'lastHeartbeatMs'>>({
@@ -1006,7 +1234,8 @@ export default function App() {
   // Save elapsed study time and stop the timer when the app is closed (it will NOT keep running)
   const hasFlushedCloseRef = useRef(false);
   useEffect(() => {
-    if (isParentView) return;
+    // In the Android app the timer keeps running while closed (native notification), so never stop it here
+    if (isParentView || isNativeApp) return;
 
     const handleAppCloseSave = () => {
       if (hasFlushedCloseRef.current) return;
@@ -1115,19 +1344,26 @@ export default function App() {
     );
   }, [isParentView, cloudHydrated, pendingCloseLog, appendStudyLog]);
 
-  // Wall-clock 250ms tick interval for drift-free Pomodoro & Stopwatch tracking
+  // Wall-clock tick, timed to land just after each whole second of the run: the clock only shows
+  // whole seconds, so re-rendering more often than once a second would only burn battery
   useEffect(() => {
-    if (!isRunning || isParentView) return;
-    const interval = setInterval(() => {
-      const now = Date.now();
-      setTickNowMs(now);
-    }, 250);
-    return () => clearInterval(interval);
-  }, [isRunning, isParentView]);
+    if (!isRunning || isParentView || !runStartedAtMs) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const intoSecond = (Date.now() - runStartedAtMs) % 1000;
+      timeout = setTimeout(() => {
+        setTickNowMs(Date.now());
+        schedule();
+      }, 1000 - intoSecond + 15);
+    };
+    schedule();
+    return () => clearTimeout(timeout);
+  }, [isRunning, isParentView, runStartedAtMs]);
 
   // Detect automatic Pomodoro countdown completion
   useEffect(() => {
-    if (!isRunning || timerMode !== 'pomodoro' || isParentView) return;
+    if (!isRunning || timerMode !== 'pomodoro' || isParentView || !nativeTimerReady) return;
+    if (isNativeApp && document.visibilityState === 'hidden') return;
     if (totalElapsedSeconds >= targetSeconds && targetSeconds > 0) {
       playCompletionChime();
       setIsRunning(false);
@@ -1157,6 +1393,7 @@ export default function App() {
     timerChapter,
     appendStudyLog,
     isParentView,
+    nativeTimerReady,
   ]);
 
   // Timer Control Handlers
@@ -1194,6 +1431,7 @@ export default function App() {
 
     if (durationToLog >= 1) {
       playCompletionChime();
+      hapticSuccess();
       appendStudyLog({
         date: getLocalDateString(),
         subjectId: timerSubject,
@@ -1219,18 +1457,189 @@ export default function App() {
     setIsRunning(true);
   };
 
+  // ===============================================================
+  // Android app bridge: notification controls, Pomodoro alarm, widget
+  // ===============================================================
+  const nativeActionRef = useRef<(a: NativeAction | { action: 'sync'; atMs: number; timer: NativeTimerSnapshot }) => void>(
+    () => {}
+  );
+  nativeActionRef.current = (a) => {
+    const snap = timerSnapshotRef.current;
+    const t = a.timer;
+
+    const completeFromNative = (timer: NativeTimerSnapshot, atMs: number) => {
+      // Only if the web timer is still in that same Pomodoro phase (it may have completed it already)
+      if (snap.timerMode !== 'pomodoro' || snap.pomodoroPhase !== timer.phase) return;
+      if (!snap.isRunning && snap.accumulatedSeconds < 1) return;
+      setIsRunning(false);
+      setRunStartedAtMs(null);
+      setAccumulatedSeconds(0);
+      if (timer.phase === 'focus') {
+        const focusSecs =
+          timer.targetSec > 0
+            ? timer.targetSec
+            : getPresetDurations(snap.presetId, snap.customFocusMins, snap.customBreakMins).focus;
+        appendStudyLog({
+          date: getLocalDateString(new Date(atMs)),
+          subjectId: snap.timerSubject,
+          ...(snap.timerChapter ? { chapter: snap.timerChapter } : {}),
+          durationSeconds: focusSecs,
+          mode: 'pomodoro',
+          completedAt: new Date(atMs).toISOString(),
+        });
+        setPomodoroPhase('shortBreak');
+      } else {
+        setPomodoroPhase('focus');
+      }
+    };
+
+    switch (a.action) {
+      case 'sync':
+      case 'pause':
+      case 'resume': {
+        if (!t || !t.active) return;
+        if (t.completed) {
+          completeFromNative(t, a.atMs);
+          return;
+        }
+        setAccumulatedSeconds(Math.floor(t.accumMs / 1000));
+        if (t.running && t.startedAtMs > 0) {
+          setTickNowMs(Date.now());
+          setRunStartedAtMs(t.startedAtMs);
+          setIsRunning(true);
+        } else {
+          setRunStartedAtMs(null);
+          setIsRunning(false);
+        }
+        return;
+      }
+      case 'complete':
+        if (t) completeFromNative(t, a.atMs);
+        return;
+      case 'finish': {
+        const secs = t ? Math.floor(t.accumMs / 1000) : 0;
+        const isFocusTime = snap.timerMode === 'stopwatch' || snap.pomodoroPhase === 'focus';
+        setIsRunning(false);
+        setRunStartedAtMs(null);
+        setAccumulatedSeconds(0);
+        if (snap.timerMode === 'pomodoro' && snap.pomodoroPhase !== 'focus') setPomodoroPhase('focus');
+        if (isFocusTime && secs >= 1) {
+          appendStudyLog({
+            date: getLocalDateString(new Date(a.atMs)),
+            subjectId: snap.timerSubject,
+            ...(snap.timerChapter ? { chapter: snap.timerChapter } : {}),
+            durationSeconds: secs,
+            mode: snap.timerMode,
+            completedAt: new Date(a.atMs).toISOString(),
+          });
+          hapticSuccess();
+          setTimerRecoveryNotice(`Saved ${formatDurationHuman(secs)} study session from the notification.`);
+        }
+        return;
+      }
+      case 'open_timer':
+        setWorkspaceView('timer');
+        return;
+      case 'start_focus': {
+        setWorkspaceView('timer');
+        if (snap.isRunning || snap.accumulatedSeconds > 0) return;
+        if (snap.timerMode === 'pomodoro' && snap.pomodoroPhase !== 'focus') setPomodoroPhase('focus');
+        const now = Date.now();
+        setTimerRecoveryNotice(null);
+        setTickNowMs(now);
+        setRunStartedAtMs(now);
+        setIsRunning(true);
+        return;
+      }
+    }
+  };
+
+  // On launch: merge what happened while the app was closed, then listen for notification/widget taps
+  useEffect(() => {
+    if (!isNativeApp || isParentView) return;
+    let cancelled = false;
+    const listener = StudyApp.addListener('nativeAction', (a) => nativeActionRef.current(a));
+    StudyApp.getTimerState()
+      .then(({ timer, pending }) => {
+        if (cancelled) return;
+        let completedHandled = false;
+        for (const a of pending) {
+          if (a.action === 'complete') completedHandled = true;
+          if (a.action === 'pause' || a.action === 'resume') continue; // final state comes from `timer`
+          nativeActionRef.current(a);
+        }
+        if (timer.active && !(timer.completed && completedHandled)) {
+          nativeActionRef.current({ action: 'sync', atMs: Date.now(), timer });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setNativeTimerReady(true);
+      });
+    return () => {
+      cancelled = true;
+      listener.then((h) => h.remove()).catch(() => {});
+    };
+  }, [isParentView]);
+
+  // Mirror the web timer into the native notification + alarm
+  const askedNotificationPermissionRef = useRef(false);
+  useEffect(() => {
+    if (!isNativeApp || isParentView || !nativeTimerReady) return;
+    if (isRunning && !askedNotificationPermissionRef.current) {
+      askedNotificationPermissionRef.current = true;
+      ensureNotificationPermission();
+    }
+    const subj = SUBJECTS.find((x) => x.id === timerSubject);
+    StudyApp.updateTimer({
+      active: isRunning || accumulatedSeconds > 0,
+      running: isRunning,
+      mode: timerMode,
+      phase: pomodoroPhase,
+      title: [subj?.name, timerChapter].filter(Boolean).join(' · '),
+      accumMs: accumulatedSeconds * 1000,
+      startedAtMs: runStartedAtMs ?? 0,
+      targetSec: timerMode === 'pomodoro' ? targetSeconds : 0,
+    }).catch(() => {});
+  }, [
+    isParentView,
+    nativeTimerReady,
+    isRunning,
+    accumulatedSeconds,
+    runStartedAtMs,
+    timerMode,
+    pomodoroPhase,
+    timerSubject,
+    timerChapter,
+    targetSeconds,
+  ]);
+
+  // Re-check a Pomodoro that ended while the app was in the background, as soon as it is visible again
+  useEffect(() => {
+    return onAppResume(() => setTickNowMs(Date.now()));
+  }, []);
+
   // Reset subject-specific filters when changing subject
   const handleSelectSubject = (subjId: SubjectCode) => {
     setWorkspaceView('curriculum');
     setActiveTab(subjId);
     setBranchFilter('all');
     setConfirmResetSubject(false);
-    setMobileSidebarOpen(false);
   };
 
   const handleToggle = (key: string) => {
     if (isParentView) return;
+    if (!progress[key]) hapticTap();
     const newState = { ...progress, [key]: !progress[key] };
+    setProgress(newState);
+    saveWorkspaceToCloud(newState, studyLogs);
+  };
+
+  // Revision stage of a done chapter: 1 done, 2 revised, 3 practised previous-year questions
+  const handleSetStage = (key: string, stage: Stage) => {
+    if (isParentView) return;
+    if (stage > stageOf(progress[key])) hapticTap();
+    const newState = { ...progress, [key]: stageValue(stage) };
     setProgress(newState);
     saveWorkspaceToCloud(newState, studyLogs);
   };
@@ -1239,7 +1648,8 @@ export default function App() {
     if (isParentView) return;
     const newState = { ...progress };
     keys.forEach((k) => {
-      newState[k] = targetState;
+      // Completing a unit keeps the revision stage of chapters that were already done
+      newState[k] = targetState ? newState[k] || true : false;
     });
     setProgress(newState);
     saveWorkspaceToCloud(newState, studyLogs);
@@ -1256,16 +1666,9 @@ export default function App() {
       let earnedMarks = 0;
 
       subj.data.forEach((d) => {
-        const unitTotal = d.chapters.length;
-        let unitDone = 0;
-        d.chapters.forEach((ch) => {
-          total++;
-          const k = `${subjId}__${ch.trim().replace(/\s+/g, '_')}`;
-          if (progress[k]) {
-            n++;
-            unitDone++;
-          }
-        });
+        const { done: unitDone, total: unitTotal } = unitProgress(subjId, d, progress);
+        total += unitTotal;
+        n += unitDone;
         const m = d.marks || 0;
         totalMarks += m;
         if (unitTotal > 0) {
@@ -1317,6 +1720,78 @@ export default function App() {
     return { todayStudySeconds: todaySec, chapterStudySeconds: chapMap };
   }, [studyLogs]);
 
+  // Android home screen widget: today's minutes, streak and readiness
+  useEffect(() => {
+    if (!isNativeApp || isParentView || !cloudHydrated) return;
+    const studiedDays = new Set(studyLogs.filter((l) => l.durationSeconds > 0).map((l) => l.date));
+    const lastStudyDate = [...studiedDays].sort().pop() || '';
+    let streakDays = 0;
+    if (lastStudyDate) {
+      const d = new Date(`${lastStudyDate}T12:00:00`);
+      while (studiedDays.has(getLocalDateString(d))) {
+        streakDays++;
+        d.setDate(d.getDate() - 1);
+      }
+    }
+    StudyApp.updateWidget({
+      date: getLocalDateString(),
+      todayMinutes: Math.round(todayStudySeconds / 60),
+      streakDays,
+      lastStudyDate,
+      readinessPct: globalStats.pct,
+      doneChapters: globalStats.doneCh,
+      totalChapters: globalStats.totalCh,
+    }).catch(() => {});
+  }, [studyLogs, todayStudySeconds, globalStats, cloudHydrated, isParentView]);
+
+  // Keep a copy of the data as it was at the start of each day (Settings → Backup can restore it).
+  // Checked again whenever the app comes back to the front, in case it stayed open overnight.
+  useEffect(() => {
+    if (isParentView || !cloudHydrated) return;
+    const snap = () => {
+      if (document.visibilityState === 'visible') takeDailySnapshot(progressRef.current, studyLogsRef.current);
+    };
+    snap();
+    document.addEventListener('visibilitychange', snap);
+    return () => document.removeEventListener('visibilitychange', snap);
+  }, [cloudHydrated, isParentView]);
+
+  const handleSaveBackup = useCallback(
+    () => saveTextFile(backupFileName(), makeBackupJson(progressRef.current, studyLogsRef.current)),
+    []
+  );
+
+  /** Merges a backup into the current data and saves it; returns a message to show */
+  const handleRestoreBackup = useCallback(
+    (data: BackupData) => {
+      const result = mergeBackup(progressRef.current, studyLogsRef.current, data);
+      if (result.chaptersAdded > 0 || result.sessionsAdded > 0) {
+        setProgress(result.progress);
+        setStudyLogs(result.studyLogs);
+        saveWorkspaceToCloud(result.progress, result.studyLogs);
+        hapticSuccess();
+      }
+      return describeMerge(result);
+    },
+    [saveWorkspaceToCloud]
+  );
+
+  // Start each tab and subject at the top of the page
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [workspaceView, activeTab]);
+
+  // Android Back button: close the top-most layer first, then go back to Home, then minimize
+  const backHandlerRef = useRef<() => void>(() => {});
+  backHandlerRef.current = () => {
+    if (focusModeOpen) setFocusModeOpen(false);
+    else if (settingsOpen) setSettingsOpen(false);
+    else if (isShareModalOpen) setIsShareModalOpen(false);
+    else if (workspaceView !== 'home') setWorkspaceView('home');
+    else minimizeApp();
+  };
+  useEffect(() => onBackButton(() => backHandlerRef.current()), []);
+
   const currentSubject = useMemo(
     () => SUBJECTS.find((s) => s.id === activeTab) || SUBJECTS[0],
     [activeTab]
@@ -1357,14 +1832,18 @@ export default function App() {
           (inheritedSection && inheritedSection.toLowerCase().includes(q));
 
         const visibleChapters = unitData.chapters.filter((ch) => {
-          const k = `${activeTab}__${ch.trim().replace(/\s+/g, '_')}`;
-          const isCompleted = Boolean(progress[k]);
+          const isCompleted = Boolean(progress[chapterKey(activeTab, ch)]);
 
           if (statusFilter === 'completed' && !isCompleted) return false;
           if (statusFilter === 'pending' && isCompleted) return false;
 
           if (!q) return true;
-          return unitTitleMatch || ch.toLowerCase().includes(q);
+          const detail = unitData.details?.[ch];
+          return (
+            unitTitleMatch ||
+            ch.toLowerCase().includes(q) ||
+            Boolean(detail && detail.toLowerCase().includes(q))
+          );
         });
 
         if (visibleChapters.length === 0) return null;
@@ -1379,10 +1858,29 @@ export default function App() {
       .filter((item): item is NonNullable<typeof item> => item !== null);
   }, [currentSubject, activeTab, branchFilter, statusFilter, searchQuery, progress]);
 
+  // Units that were already finished when the subject was opened start folded up
+  // (worked out once per visit, so a unit doesn't fold away the moment its last chapter is ticked)
+  const [autoCollapsed, setAutoCollapsed] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const subj = SUBJECTS.find((s) => s.id === activeTab);
+    if (!subj) return;
+    const next: Record<string, boolean> = {};
+    subj.data.forEach((unit, idx) => {
+      const { done, total } = unitProgress(activeTab, unit, progressRef.current);
+      if (total > 0 && done === total) next[`${activeTab}-${idx}`] = true;
+    });
+    setAutoCollapsed(next);
+  }, [activeTab, workspaceView, cloudHydrated]);
+
+  const isUnitCollapsed = (key: string) =>
+    key in collapsedUnits
+      ? collapsedUnits[key]
+      : Boolean(autoCollapsed[key]) && !searchQuery && statusFilter === 'all';
+
+  const currentStages = useMemo(() => subjectStages(currentSubject, progress), [currentSubject, progress]);
+
   // Expand or collapse all units in current subject
-  const areAllCurrentCollapsed = useMemo(() => {
-    return currentSubject.data.every((_, idx) => Boolean(collapsedUnits[`${activeTab}-${idx}`]));
-  }, [currentSubject, activeTab, collapsedUnits]);
+  const areAllCurrentCollapsed = currentSubject.data.every((_, idx) => isUnitCollapsed(`${activeTab}-${idx}`));
 
   const handleToggleAllUnits = () => {
     const nextState = !areAllCurrentCollapsed;
@@ -1398,15 +1896,16 @@ export default function App() {
     const allKeys: string[] = [];
     currentSubject.data.forEach((d) => {
       d.chapters.forEach((ch) => {
-        allKeys.push(`${activeTab}__${ch.trim().replace(/\s+/g, '_')}`);
+        allKeys.push(chapterKey(activeTab, ch));
       });
     });
     handleBulkToggle(allKeys, false);
     setConfirmResetSubject(false);
   };
 
-  const handleJumpToUnit = (unitIdx: number) => {
+  const handleJumpToUnit = (unitIdx: number, subjId: SubjectCode = activeTab) => {
     setWorkspaceView('curriculum');
+    setActiveTab(subjId);
     if (statusFilter !== 'all' || branchFilter !== 'all' || searchQuery !== '') {
       setStatusFilter('all');
       setBranchFilter('all');
@@ -1414,17 +1913,16 @@ export default function App() {
     }
     setCollapsedUnits((prev) => ({
       ...prev,
-      [`${activeTab}-${unitIdx}`]: false,
+      [`${subjId}-${unitIdx}`]: false,
     }));
     setHighlightedUnit(unitIdx);
-    setMobileSidebarOpen(false);
 
     setTimeout(() => {
-      const el = document.getElementById(`unit-card-${activeTab}-${unitIdx}`);
+      const el = document.getElementById(`unit-card-${subjId}-${unitIdx}`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-    }, 60);
+    }, 120);
 
     setTimeout(() => {
       setHighlightedUnit((prev) => (prev === unitIdx ? null : prev));
@@ -1432,11 +1930,11 @@ export default function App() {
   };
 
   // Loading State
-  if (!isAuthReady || parentViewLoading) {
+  if (showingLoader) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black flex flex-col items-center justify-center gap-3 p-6">
+      <div className="min-h-app bg-(--bg-canvas) flex flex-col items-center justify-center gap-3 p-6">
         <div className="w-6 h-6 border-2 border-slate-300 dark:border-slate-700 pitch:border-zinc-800 border-t-slate-900 dark:border-t-slate-100 rounded-full animate-spin" />
-        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+        <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
           {isParentView ? 'Loading shared student progress...' : 'Initializing study workspace...'}
         </p>
       </div>
@@ -1446,8 +1944,8 @@ export default function App() {
   // Invalid or Reset Parent Link Screen
   if (isParentView && parentViewNotFound) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8 text-center space-y-4">
+      <div className="min-h-app bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8 text-center space-y-4">
           <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-5 h-5" />
           </div>
@@ -1464,43 +1962,54 @@ export default function App() {
   }
 
   // Academic SaaS Sign-In Gate (only for Student Workspace when Firebase Auth is active)
-  if (!isParentView && !isDummyConfig && !user) {
+  if (!isParentView && !isDummyConfig && !user && !awaitingKnownUser) {
+    const features = [
+      { icon: BookOpen, title: 'Every chapter, by marks', text: 'Tick chapters off, revise them and practise PYQs.' },
+      { icon: Timer, title: 'Focus timer', text: 'Pomodoro or stopwatch, saved to your study calendar.' },
+      { icon: CalendarDays, title: 'Exam countdown', text: 'The pace each paper needs to be done in time.' },
+    ];
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100 flex flex-col justify-between p-6 md:p-10">
-        {/* Top Bar */}
-        <header className="flex items-center justify-between gap-4 max-w-6xl w-full mx-auto">
-          <div className="flex items-center gap-2.5">
-            <BookOpen className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            <span className="font-display font-bold text-base tracking-tight whitespace-nowrap shrink-0">
-              UP Board Class 12
-            </span>
-          </div>
+      <div className="relative min-h-app overflow-hidden bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col p-6 md:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[28%] -translate-x-1/2 -translate-y-1/2 w-[720px] h-[720px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, var(--a-soft), transparent)' }}
+        />
+        <header className="relative flex justify-end">
           <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
         </header>
 
-        {/* Center Sign-In Card */}
-        <main className="max-w-md w-full mx-auto my-12 bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8">
-          <div className="text-xs font-mono text-blue-600 dark:text-blue-400 mb-2">
-            Academic Study Workspace · Class XII
-          </div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">
-            Sync your syllabus & daily study calendar
+        <main className="relative flex-1 flex flex-col items-center justify-center text-center max-w-md w-full mx-auto py-8 animate-enter">
+          <AppMark className="w-24 h-24 rounded-[28px] shadow-2xl shadow-slate-900/25 dark:shadow-black/50" />
+          <h1 className="mt-6 font-display text-3xl md:text-[34px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            UP Board Class 12
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
-            Track chapter completion, log Pomodoro & Stopwatch study sessions into your daily
-            calendar, and monitor exam mark weightage across all 5 subjects.
-          </p>
+          <p className="mt-2 text-base text-slate-500 dark:text-slate-400">Your board exam study companion</p>
+
+          <ul className="mt-8 w-full space-y-2.5 text-left">
+            {features.map((f) => (
+              <li key={f.title} className="card flex items-center gap-4 px-4 py-3.5">
+                <span className="w-10 h-10 rounded-full bg-(--a-soft) text-(--a-text) flex items-center justify-center shrink-0">
+                  <f.icon className="w-5 h-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">{f.title}</span>
+                  <span className="block text-sm text-slate-500 dark:text-slate-400">{f.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
 
           <button
             type="button"
             onClick={handleGoogleSignIn}
             disabled={isSigningIn}
-            className="w-full py-2.5 px-4 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-medium text-sm hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+            className="press mt-8 w-full h-12 px-5 rounded-full bg-white text-slate-900 border border-slate-200 dark:border-transparent shadow-sm font-semibold text-[15px] hover:bg-slate-50 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
           >
             {isSigningIn ? (
-              <div className="w-4 h-4 border-2 border-slate-400 border-t-white dark:border-t-slate-900 rounded-full animate-spin" />
+              <div className="w-5 h-5 border-2 border-slate-300 border-t-slate-900 rounded-full animate-spin" />
             ) : (
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
                 <path
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                   fill="#4285F4"
@@ -1519,422 +2028,215 @@ export default function App() {
                 />
               </svg>
             )}
-            <span>{isSigningIn ? 'Authenticating...' : 'Continue with Google'}</span>
+            <span>{isSigningIn ? 'Signing in…' : 'Continue with Google'}</span>
           </button>
+          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
+            Your progress is saved to your Google account and syncs across your devices.
+          </p>
 
           {authError && (
-            <div className="mt-4 p-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300">
+            <div className="mt-4 w-full p-3 rounded-2xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-300">
               {authError}
             </div>
           )}
-
-          <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800/80 pitch:border-zinc-900 grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
-            <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">5</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Core Subjects</div>
-            </div>
-            <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">97</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Chapters & Topics</div>
-            </div>
-            <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">25/5</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Pomodoro & Logs</div>
-            </div>
-          </div>
         </main>
-
-        <footer className="max-w-6xl w-full mx-auto text-center text-xs text-slate-400 dark:text-slate-500">
-          UP Board Class 12 Curriculum Tracker · Real-Time Cloud Sync
-        </footer>
       </div>
     );
   }
 
-  // Sidebar Content (shared between desktop fixed sidebar and mobile drawer)
-  const renderSidebarContent = () => (
-    <div className="flex flex-col h-full justify-between">
-      <div className="p-4 space-y-5 overflow-y-auto">
-        {/* Brand Header */}
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {!isParentView &&
-            (user?.photoURL || user?.providerData?.[0]?.photoURL) &&
-            !avatarImgError ? (
-              <img
-                src={user.photoURL || user.providerData?.[0]?.photoURL || ''}
-                alt={user.displayName || user.email || 'User profile'}
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarImgError(true)}
-                className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 shrink-0"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 flex items-center justify-center font-display font-bold text-xs shrink-0">
-                {!isParentView && (user?.displayName || user?.email) ? (
-                  (user.displayName || user.email || 'U').trim().charAt(0).toUpperCase()
-                ) : (
-                  <BookOpen className="w-4 h-4" />
-                )}
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="font-display font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                UP Board Class 12
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {isParentView ? 'Parent View · Live Progress' : 'Academic Workspace'}
-              </div>
-            </div>
-          </div>
+  // Main navigation: a bottom tab bar on portrait tablets and phones, a side rail in landscape
+  const navTabs: { id: typeof workspaceView; label: string; icon: typeof House }[] = [
+    { id: 'home', label: 'Home', icon: House },
+    { id: 'curriculum', label: 'Subjects', icon: BookOpen },
+    ...(isParentView ? [] : [{ id: 'timer' as const, label: 'Timer', icon: Timer }]),
+    { id: 'stats', label: 'Progress', icon: ChartColumn },
+  ];
+  const sessionActive = !isParentView && (isRunning || elapsedFocusSeconds >= 1);
+  const pageTitle =
+    workspaceView === 'home'
+      ? 'UP Board Class 12'
+      : workspaceView === 'curriculum'
+      ? currentSubject.name
+      : workspaceView === 'timer'
+      ? 'Focus timer'
+      : 'Progress';
+  const profileName = user ? user.displayName : awaitingKnownUser ? cachedProfile?.name : null;
+  const avatarUrl =
+    !isParentView && !avatarImgError
+      ? (user ? user.photoURL || user.providerData?.[0]?.photoURL : awaitingKnownUser ? cachedProfile?.photo : '') || ''
+      : '';
+  const firstName = !isParentView ? (profileName || '').trim().split(/\s+/)[0] || null : null;
 
-          {mobileSidebarOpen && (
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(false)}
-              className="lg:hidden p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+  const renderAvatar = (size: string) =>
+    avatarUrl ? (
+      <img
+        src={avatarUrl}
+        alt={profileName || 'Your profile'}
+        referrerPolicy="no-referrer"
+        onError={() => setAvatarImgError(true)}
+        className={`${size} rounded-full object-cover border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 shrink-0`}
+      />
+    ) : firstName ? (
+      <div
+        className={`${size} rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 flex items-center justify-center font-display font-bold text-sm shrink-0`}
+      >
+        {firstName.charAt(0).toUpperCase()}
+      </div>
+    ) : (
+      <AppMark className={`${size} rounded-xl shrink-0`} />
+    );
 
-        {/* Dedicated Study Calendar & Time Log Tab */}
-        <div>
-          <div className="px-2 mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            <span>Time & Daily Log</span>
-            <span className="font-mono">Today</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setWorkspaceView('timer_calendar');
-              setMobileSidebarOpen(false);
-            }}
-            className={`w-full px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer flex items-center justify-between gap-2 border ${
-              workspaceView === 'timer_calendar'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-transparent'
-                : 'bg-slate-50/80 dark:bg-slate-900/60 pitch:bg-[#0B0B0E] text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800/90 hover:bg-slate-100 dark:hover:bg-slate-800/80 pitch:hover:bg-zinc-900'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <CalendarClock className="w-4 h-4 shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold truncate">
-                  {isParentView ? 'Study Calendar & Logs' : 'Focus & Study Calendar'}
-                </div>
-                <div
-                  className={`text-[10px] font-mono tabular-nums truncate ${
-                    workspaceView === 'timer_calendar'
-                      ? 'text-slate-300 dark:text-slate-600'
-                      : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {isParentView
-                    ? 'Daily Study Hours & History'
-                    : isRunning
-                    ? `Running · ${formatClockDigits(displaySeconds)}`
-                    : 'Pomodoro · Stopwatch · Log'}
-                </div>
-              </div>
-            </div>
-
+  const renderNavButton = (t: (typeof navTabs)[number]) => {
+    const active = workspaceView === t.id;
+    const Icon = t.icon;
+    return (
+      <button
+        key={t.id}
+        type="button"
+        onClick={() => setWorkspaceView(t.id)}
+        aria-current={active ? 'page' : undefined}
+        className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium cursor-pointer group select-none press"
+      >
+        <span
+          className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${ active ? 'bg-(--nav-active-bg) text-(--nav-active-fg)' : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900' }`}
+        >
+          <Icon className="w-5 h-5" />
+          {t.id === 'timer' && sessionActive && (
             <span
-              className={`text-xs font-mono tabular-nums font-semibold shrink-0 ${
-                workspaceView === 'timer_calendar'
-                  ? 'text-emerald-300 dark:text-emerald-700'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }`}
-            >
-              {formatDurationHuman(todayStudySeconds)}
-            </span>
-          </button>
-        </div>
-
-        {/* Overall Syllabus Readiness Summary */}
-        <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 pitch:bg-[#0B0B0E] border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800/90">
-          <div className="flex items-center justify-between text-xs mb-1">
-            <span className="font-medium text-slate-600 dark:text-slate-300">Overall Readiness</span>
-            <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
-              {globalStats.pct}%
-            </span>
-          </div>
-          <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-900 rounded-full overflow-hidden mb-2">
-            <div
-              className="h-full bg-slate-900 dark:bg-slate-100 transition-all duration-200 rounded-full"
-              style={{ width: `${globalStats.pct}%` }}
+              className={`absolute top-1 right-3 w-2 h-2 rounded-full ring-2 ring-white dark:ring-(--bg-chrome) pitch:ring-black ${ isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500' }`}
             />
-          </div>
-          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            <span>
-              {globalStats.doneCh}/{globalStats.totalCh} chapters
-            </span>
-            <span>·</span>
-            <span>
-              {globalStats.earnedMarks}/{globalStats.totalMarks}M
-            </span>
-          </div>
-        </div>
+          )}
+        </span>
+        <span className={active ? 'font-semibold text-(--nav-active-fg)' : 'text-slate-500 dark:text-slate-400'}>
+          {t.label}
+        </span>
+      </button>
+    );
+  };
 
-        {/* 5 Subjects Navigation */}
-        <div>
-          <div className="px-2 mb-2 flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            <span>Subjects Curriculum</span>
-            <span className="font-mono">Completion</span>
-          </div>
-          <nav className="space-y-1">
-            {SUBJECTS.map((s) => {
-              const st = getSubjectProgress(s.id);
-              const isActive = workspaceView === 'curriculum' && activeTab === s.id;
-              const subjAccent = isDark ? s.darkAccent : s.lightAccent;
-
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => handleSelectSubject(s.id)}
-                  className={`w-full px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer group ${
-                    isActive
-                      ? 'bg-slate-100 dark:bg-slate-800/90 pitch:bg-zinc-900 text-slate-900 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900/60 pitch:hover:bg-zinc-900/70 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-1.5 h-3.5 rounded-sm shrink-0 transition-transform"
-                        style={{
-                          backgroundColor: subjAccent,
-                          opacity: isActive ? 1 : 0.55,
-                        }}
-                      />
-                      <span className="text-xs font-semibold truncate">{s.name}</span>
-                    </div>
-                    <span className="text-xs font-mono tabular-nums font-medium shrink-0">
-                      {st.pct}%
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 pl-3.5">
-                    <div className="flex-1 h-1 bg-slate-200/80 dark:bg-slate-700/60 pitch:bg-zinc-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full transition-all duration-200 rounded-full"
-                        style={{
-                          width: `${st.pct}%`,
-                          backgroundColor: subjAccent,
-                        }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                      {st.n}/{st.total}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Unit Quick-Jump Outline for Active Subject */}
-        <div>
-          <div className="px-2 mb-2 flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            <span>{currentSubject.name} Units</span>
-            <span className="font-mono">Marks</span>
-          </div>
-          <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
-            {currentSubject.data.map((d, idx) => {
-              const unitKeys = d.chapters.map(
-                (ch) => `${activeTab}__${ch.trim().replace(/\s+/g, '_')}`
-              );
-              const doneCount = unitKeys.filter((k) => Boolean(progress[k])).length;
-              const isUnitDone = doneCount === unitKeys.length && unitKeys.length > 0;
-              const shortLabel =
-                d.title ||
-                (d.unit && d.unit.includes(' — ')
-                  ? d.unit.split(' — ').slice(1).join(' — ')
-                  : d.chapters[0] || d.unit || `Unit ${idx + 1}`);
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleJumpToUnit(idx)}
-                  className="w-full px-2.5 py-1.5 rounded text-left text-xs flex items-center justify-between gap-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 pitch:hover:bg-zinc-900/70 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  <span
-                    className={`truncate ${
-                      isUnitDone ? 'line-through text-slate-400 dark:text-slate-500' : ''
-                    }`}
-                  >
-                    {String(idx + 1).padStart(2, '0')}. {shortLabel}
-                  </span>
-                  {typeof d.marks === 'number' && (
-                    <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                      {d.marks}M
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Footer: Parent View • Read-Only Badge OR Student Account & Cloud Sync */}
-      <div className="p-3.5 border-t border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 bg-slate-50/50 dark:bg-slate-900/40 pitch:bg-[#050507] space-y-1.5">
-        {isParentView ? (
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Parent View • Read-Only</span>
-            </div>
-            {parentLastUpdated && (
-              <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 truncate">
-                Updated{' '}
-                {new Date(parentLastUpdated).toLocaleString([], {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    syncStatus.status === 'syncing' || syncStatus.status === 'connecting'
-                      ? 'bg-amber-500 animate-pulse'
-                      : syncStatus.status === 'synced'
-                      ? 'bg-emerald-500'
-                      : 'bg-red-500'
-                  }`}
-                />
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {syncStatus.text}
-                </span>
-              </div>
-
-              {!isDummyConfig && user && (
-                <button
-                  type="button"
-                  onClick={() => signOut(auth)}
-                  title="Sign Out"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              )}
-            </div>
-
-            {!isDummyConfig && user?.email && (
-              <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate font-mono">
-                {user.email}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  );
+  const timerViewProps: StudyTimerCalendarViewProps = {
+    darkMode: isDark,
+    timerMode,
+    onChangeTimerMode: (mode) => {
+      handleResetTimer();
+      setTimerMode(mode);
+    },
+    pomodoroPhase,
+    onChangePomodoroPhase: (phase) => {
+      handleResetTimer();
+      setPomodoroPhase(phase);
+    },
+    presetId,
+    onChangePresetId: (preset) => {
+      handleResetTimer();
+      setPresetId(preset);
+    },
+    customFocusMins,
+    customBreakMins,
+    onChangeCustomTimes: (fMins, bMins) => {
+      handleResetTimer();
+      setCustomFocusMins(fMins);
+      setCustomBreakMins(bMins);
+    },
+    selectedSubject: timerSubject,
+    onChangeSelectedSubject: (subj) => {
+      setTimerSubject(subj);
+      setTimerChapter('');
+    },
+    selectedChapter: timerChapter,
+    onChangeSelectedChapter: setTimerChapter,
+    isRunning,
+    displaySeconds,
+    targetSeconds,
+    elapsedFocusSeconds,
+    onStartPause: handleStartPauseTimer,
+    onResetTimer: handleResetTimer,
+    onFinishAndLog: handleFinishAndLogSession,
+    studyLogs,
+    onAddManualLog: appendStudyLog,
+    onDeleteLog: handleDeleteStudyLog,
+    readOnly: isParentView,
+  };
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B0F17] pitch:bg-black text-slate-900 dark:text-slate-100">
-      {/* Desktop Fixed Sidebar (268px) */}
-      <aside className="hidden lg:block w-[268px] shrink-0 bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-screen sticky top-0">
-        {renderSidebarContent()}
-      </aside>
+    <div className="min-h-app flex bg-(--bg-canvas) text-slate-900 dark:text-slate-100">
+      {/* Side navigation rail (tablet landscape and desktop) */}
+      <nav
+        aria-label="Main"
+        className="hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-(--bg-chrome) border-r border-(--line) h-app sticky top-safe"
+      >
+        <div className="mb-5">{renderAvatar('w-10 h-10')}</div>
+        {navTabs.map(renderNavButton)}
+        <div className="flex-1" />
+        {!isParentView && (
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+            className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer group"
+          >
+            <span className="relative w-14 h-8 rounded-full flex items-center justify-center group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900">
+              <Settings className="w-5 h-5" />
+              {syncStatus.status === 'error' && (
+                <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500" />
+              )}
+            </span>
+            Settings
+          </button>
+        )}
+      </nav>
 
-      {/* Mobile Sidebar Overlay Drawer */}
-      {mobileSidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-950/50 pitch:bg-black/80 backdrop-blur-xs"
-            onClick={() => setMobileSidebarOpen(false)}
-          />
-          <aside className="relative w-[280px] max-w-[85vw] bg-white dark:bg-[#111827] pitch:bg-[#070709] border-r border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 h-full z-10">
-            {renderSidebarContent()}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Multi-Pane Workspace */}
+      {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Contract: Breadcrumb on Left, Actions & Share with Parents + Theme on Right */}
-        <header className="sticky top-0 z-30 h-14 px-4 md:px-6 bg-white/90 dark:bg-[#111827]/90 pitch:bg-black/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90 flex items-center justify-between gap-4">
+        {/* Top bar: page title on the left, timer, sharing and settings on the right */}
+        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 lg:px-8 bg-(--bg-chrome) border-b border-(--line) flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(true)}
-              aria-label="Open navigation sidebar"
-              className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            {/* Contextual Breadcrumb */}
-            {workspaceView === 'timer_calendar' ? (
-              <div className="flex items-center gap-2 text-xs md:text-sm min-w-0">
-                <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">
-                  {isParentView ? 'Parent View' : 'Workspace'}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="text-slate-300 dark:text-slate-700 pitch:text-zinc-700 hidden sm:inline"
-                >
-                  /
-                </span>
-                <span className="font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {isParentView ? 'Daily Study Calendar & Logs' : 'Focus Timer & Daily Study Calendar'}
+            <div className="lg:hidden">{renderAvatar('w-8 h-8')}</div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-display font-semibold text-sm md:text-base text-slate-900 dark:text-slate-100 truncate">
+                  {pageTitle}
                 </span>
               </div>
-            ) : (
-              <div className="flex items-center gap-2 text-xs md:text-sm min-w-0">
-                <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">
-                  {isParentView ? 'Parent View' : 'Curriculum'}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="text-slate-300 dark:text-slate-700 pitch:text-zinc-700 hidden sm:inline"
-                >
-                  /
-                </span>
-                <span className="font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {currentSubject.name}
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 pitch:text-zinc-700">
-                  ·
-                </span>
-                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                  {currentSubject.code}
-                </span>
-              </div>
-            )}
+              {isParentView && (
+                <div className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    Parent view · read-only
+                    {parentLastUpdated
+                      ? ` · updated ${formatDate(new Date(parentLastUpdated), {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}`
+                      : ''}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right Workspace Actions + Share with Parents + Theme Toggle */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Persistent Mini Header Timer Control (Hidden in Read-Only Parent View) */}
-            {!isParentView && (
-              <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900/90 pitch:bg-[#0B0B0E] p-1 gap-1.5">
+            {/* Persistent Mini Header Timer Control (Hidden in Read-Only Parent View and on the Timer tab) */}
+            {sessionActive && workspaceView !== 'timer' && (
+              <div className="flex items-center rounded-full border border-(--line) bg-(--bg-surface) p-1 pl-1.5 gap-1 animate-fade-in">
                 <button
                   type="button"
-                  onClick={() => setWorkspaceView('timer_calendar')}
+                  onClick={() => setWorkspaceView('timer')}
                   title="Open Focus Timer & Study Calendar"
-                  className="px-2 py-0.5 rounded flex items-center gap-1.5 text-xs hover:bg-slate-200/60 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-2 py-1 rounded-full flex items-center gap-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Timer
-                    className="w-3.5 h-3.5 shrink-0"
-                    style={{ color: isRunning ? timerSubjAccent : undefined }}
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'animate-pulse' : ''}`}
+                    style={{ backgroundColor: isRunning ? timerSubjAccent : '#F59E0B' }}
                   />
                   <span className="hidden xl:inline font-medium text-slate-600 dark:text-slate-300 max-w-[120px] truncate">
                     {timerSubjConfig.name}
                     {timerChapter ? ` · ${timerChapter}` : ''}
                   </span>
-                  <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                  <span className="tabular-nums font-bold text-slate-900 dark:text-slate-100">
                     {formatClockDigits(displaySeconds)}
                   </span>
                 </button>
@@ -1943,13 +2245,23 @@ export default function App() {
                   type="button"
                   onClick={handleStartPauseTimer}
                   aria-label={isRunning ? 'Pause timer' : 'Start timer'}
-                  className="p-1 rounded bg-white dark:bg-slate-800 pitch:bg-zinc-900 border border-slate-200 dark:border-slate-700 pitch:border-zinc-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 pitch:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                  className="press w-7 h-7 rounded-full flex items-center justify-center btn-accent cursor-pointer shrink-0"
                 >
                   {isRunning ? (
-                    <Pause className="w-3 h-3 fill-current" />
+                    <Pause className="w-3.5 h-3.5 fill-current" />
                   ) : (
-                    <Play className="w-3 h-3 fill-current" />
+                    <Play className="w-3.5 h-3.5 fill-current" />
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFocusModeOpen(true)}
+                  aria-label="Open focus mode"
+                  title="Focus mode (full screen)"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer shrink-0"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
                 </button>
 
                 {elapsedFocusSeconds >= 1 && (
@@ -1957,7 +2269,7 @@ export default function App() {
                     type="button"
                     onClick={handleFinishAndLogSession}
                     title="Finish & Log Session"
-                    className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    className="h-7 px-2.5 rounded-full bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Check className="w-3 h-3" />
                     <span className="hidden sm:inline">Log</span>
@@ -1966,72 +2278,141 @@ export default function App() {
               </div>
             )}
 
-            {/* Reset Subject Button (Hidden in Read-Only Parent View) */}
-            {!isParentView && workspaceView === 'curriculum' && currentSubjectStats.n > 0 && (
-              <>
-                {confirmResetSubject ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleResetActiveSubject}
-                      className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-medium hover:bg-red-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Confirm Reset
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmResetSubject(false)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetSubject(true)}
-                    className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">Reset Subject</span>
-                  </button>
-                )}
-              </>
-            )}
-
-            {/* Share with Parents Button (Next to Theme Switcher) */}
-            {!isParentView && (
+            {/* Parents get the theme switcher here; students find it in Settings (the rail has its own button) */}
+            {isParentView ? (
+              <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
+            ) : (
               <button
                 type="button"
-                onClick={handleOpenShareModal}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-[#111827] pitch:bg-[#070709] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Open settings"
+                className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
               >
-                <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span className="hidden sm:inline">Share with Parents</span>
+                <Settings className="w-4 h-4" />
               </button>
             )}
-
-            {/* Light / Dark / Pitch Theme Switcher */}
-            <ThemeSwitcher theme={theme} onChangeTheme={setTheme} />
           </div>
         </header>
 
-        {/* Share with Parents Popup Modal */}
+        {/* Full-screen Focus Mode + App Settings */}
         {!isParentView && (
-          <ShareWithParentsModal
-            isOpen={isShareModalOpen}
-            onClose={() => setIsShareModalOpen(false)}
-            shareToken={parentShareToken}
-            isBusy={isUpdatingShareLink}
-            onGenerateOrResetLink={handleGenerateOrResetParentLink}
-          />
+          <Suspense fallback={null}>
+            <FocusModeOverlay
+              open={focusModeOpen}
+              onClose={() => setFocusModeOpen(false)}
+              clock={formatClockDigits(displaySeconds)}
+              phaseLabel={
+                timerMode === 'stopwatch'
+                  ? 'Stopwatch'
+                  : pomodoroPhase === 'focus'
+                    ? 'Focus'
+                    : pomodoroPhase === 'shortBreak'
+                      ? 'Short break'
+                      : 'Long break'
+              }
+              subjectName={timerSubjConfig.name}
+              chapter={timerChapter}
+              // Focus mode is always on a near-black background, so it uses the dark-mode subject colours
+              accent={timerSubjConfig.darkAccent}
+              ringColor={timerMode === 'pomodoro' && pomodoroPhase !== 'focus' ? '#34D399' : timerSubjConfig.darkAccent}
+              isRunning={isRunning}
+              started={totalElapsedSeconds > 0}
+              canFinish={elapsedFocusSeconds >= 1}
+              progress={
+                timerMode === 'pomodoro'
+                  ? targetSeconds > 0
+                    ? totalElapsedSeconds / targetSeconds
+                    : 0
+                  : (totalElapsedSeconds % 3600) / 3600
+              }
+              todayLabel={`Today · ${formatDurationHuman(todayStudySeconds + elapsedFocusSeconds)}`}
+              onStartPause={handleStartPauseTimer}
+              onFinish={handleFinishAndLogSession}
+            />
+            <AppSettingsModal
+              isOpen={settingsOpen}
+              onClose={() => setSettingsOpen(false)}
+              theme={theme}
+              onChangeTheme={setTheme}
+              colorTheme={colorTheme}
+              onChangeColorTheme={setColorTheme}
+              onOpenShare={() => {
+                setSettingsOpen(false);
+                handleOpenShareModal();
+              }}
+              backup={{ onSave: handleSaveBackup, onRestore: handleRestoreBackup }}
+              account={{
+                name: user?.displayName || null,
+                email: isDummyConfig ? null : user?.email || null,
+                syncStatus: syncStatus.status,
+                syncText: syncStatus.text,
+                onSignOut:
+                  !isDummyConfig && user
+                    ? () => {
+                        setSettingsOpen(false);
+                        nativeGoogleSignOut();
+                        loadCloud().then(({ auth, signOut }) => signOut(auth));
+                      }
+                    : undefined,
+              }}
+            />
+          </Suspense>
         )}
 
-        {/* Main Viewport Container */}
-        <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
+        {/* Share with Parents Popup Modal */}
+        {!isParentView && (
+          <Suspense fallback={null}>
+            <ShareWithParentsModal
+              isOpen={isShareModalOpen}
+              onClose={() => setIsShareModalOpen(false)}
+              shareToken={parentShareToken}
+              isBusy={isUpdatingShareLink}
+              onGenerateOrResetLink={handleGenerateOrResetParentLink}
+            />
+          </Suspense>
+        )}
+
+        {/* Subject switcher on the Subjects tab */}
+        {workspaceView === 'curriculum' && (
+          <nav
+            aria-label="Subjects"
+            className="sticky top-safe-14 z-20 bg-(--bg-chrome) border-b border-(--line)"
+          >
+            <div className="flex items-center gap-2 px-4 md:px-6 lg:px-8 py-2.5 overflow-x-auto [scrollbar-width:none]">
+              {SUBJECTS.map((subj) => {
+                const st = getSubjectProgress(subj.id);
+                const active = activeTab === subj.id;
+                const accent = isDark ? subj.darkAccent : subj.lightAccent;
+                return (
+                  <button
+                    key={subj.id}
+                    type="button"
+                    onClick={() => handleSelectSubject(subj.id)}
+                    aria-pressed={active}
+                    className={`shrink-0 inline-flex items-center gap-2 h-9 px-3.5 rounded-full border text-sm press cursor-pointer ${
+                      active
+                        ? 'bg-(--bg-surface) border-transparent font-semibold text-slate-900 dark:text-slate-50 shadow-[0_0_0_1.5px_var(--chip)]'
+                        : 'border-(--line) font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface)'
+                    }`}
+                    style={{ '--chip': accent } as CSSProperties}
+                  >
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
+                    <span>{subj.name}</span>
+                    <span className="tabular-nums text-xs font-medium text-slate-400 dark:text-slate-500">{st.pct}%</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
+
+        <main
+          key={workspaceView}
+          className="flex-1 px-4 pt-4 md:px-6 md:pt-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto space-y-6 animate-enter"
+        >
           {/* Saved-on-Close Session Confirmation Banner */}
           {!isParentView && timerRecoveryNotice && (
-            <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-emerald-300/80 dark:border-emerald-800/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
+            <div className="bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-emerald-300/80 dark:border-emerald-800/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
@@ -2049,209 +2430,196 @@ export default function App() {
             </div>
           )}
 
-          {workspaceView === 'timer_calendar' ? (
-            <StudyTimerCalendarView
-              darkMode={isDark}
-              timerMode={timerMode}
-              onChangeTimerMode={(mode) => {
-                handleResetTimer();
-                setTimerMode(mode);
-              }}
-              pomodoroPhase={pomodoroPhase}
-              onChangePomodoroPhase={(phase) => {
-                handleResetTimer();
-                setPomodoroPhase(phase);
-              }}
-              presetId={presetId}
-              onChangePresetId={(preset) => {
-                handleResetTimer();
-                setPresetId(preset);
-              }}
-              customFocusMins={customFocusMins}
-              customBreakMins={customBreakMins}
-              onChangeCustomTimes={(fMins, bMins) => {
-                handleResetTimer();
-                setCustomFocusMins(fMins);
-                setCustomBreakMins(bMins);
-              }}
-              selectedSubject={timerSubject}
-              onChangeSelectedSubject={(subj) => {
-                setTimerSubject(subj);
-                setTimerChapter('');
-              }}
-              selectedChapter={timerChapter}
-              onChangeSelectedChapter={setTimerChapter}
-              isRunning={isRunning}
-              displaySeconds={displaySeconds}
-              targetSeconds={targetSeconds}
-              elapsedFocusSeconds={elapsedFocusSeconds}
-              onStartPause={handleStartPauseTimer}
-              onResetTimer={handleResetTimer}
-              onFinishAndLog={handleFinishAndLogSession}
-              studyLogs={studyLogs}
-              onAddManualLog={appendStudyLog}
-              onDeleteLog={handleDeleteStudyLog}
+          {workspaceView === 'home' ? (
+            <HomeDashboard
               readOnly={isParentView}
+              isDark={isDark}
+              firstName={firstName}
+              progress={progress}
+              studyLogs={studyLogs}
+              todaySeconds={todayStudySeconds + (isParentView ? 0 : elapsedFocusSeconds)}
+              globalStats={globalStats}
+              getSubjectProgress={getSubjectProgress}
+              session={{
+                active: sessionActive,
+                isRunning,
+                clock: formatClockDigits(displaySeconds),
+                label:
+                  timerMode === 'stopwatch'
+                    ? 'Stopwatch'
+                    : pomodoroPhase === 'focus'
+                    ? 'Focus'
+                    : pomodoroPhase === 'shortBreak'
+                    ? 'Short break'
+                    : 'Long break',
+                subject: timerSubjConfig,
+                chapter: timerChapter,
+              }}
+              onStartPause={handleStartPauseTimer}
+              onOpenFocusMode={() => setFocusModeOpen(true)}
+              onOpenTimer={() => setWorkspaceView('timer')}
+              onOpenStats={() => setWorkspaceView('stats')}
+              onOpenSubject={handleSelectSubject}
+              onStartChapterFocus={(subj, chapter) => {
+                handleStartChapterFocusFromCard(subj, chapter);
+                setFocusModeOpen(true);
+              }}
             />
+          ) : workspaceView === 'timer' && !isParentView ? (
+            <FocusTimerView {...timerViewProps} progress={progress} onOpenFocusMode={() => setFocusModeOpen(true)} />
+          ) : workspaceView === 'stats' ? (
+            <Suspense fallback={<div className="min-h-[60vh]" />}>
+              <div className="space-y-6">
+                <StatsOverview
+                  isDark={isDark}
+                  studyLogs={studyLogs}
+                  globalStats={globalStats}
+                  getSubjectProgress={getSubjectProgress}
+                  onOpenSubject={handleSelectSubject}
+                  progress={progress}
+                />
+                <StudyTimerCalendarView {...timerViewProps} section="stats" />
+              </div>
+            </Suspense>
           ) : (
             <>
-              {/* Subject Header & Telemetry Summary */}
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800 pitch:border-zinc-800/90">
-                <div>
-                  {/* Unboxed Kicker Metadata */}
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mb-1">
-                    <span>UP Board Class XII</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{currentSubject.paperType}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{currentSubject.data.length} Units</span>
+              {/* Subject header: progress ring, exam date, and the four counts */}
+              <div className="flex flex-col md:flex-row md:items-center gap-5 md:gap-6">
+                <div className="flex items-center gap-5 min-w-0 flex-1">
+                  <ProgressRing value={currentSubjectStats.pct / 100} size={84} stroke={8} color={activeAccent}>
+                    <span className="font-display text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                      {currentSubjectStats.pct}%
+                    </span>
+                  </ProgressRing>
+                  <div className="min-w-0">
+                    <h1 className="font-display text-[28px] md:text-[32px] leading-tight font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                      {currentSubject.name}
+                    </h1>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-500 dark:text-slate-400">
+                      <span
+                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-semibold"
+                        style={{ color: activeAccent, backgroundColor: `color-mix(in oklab, ${activeAccent} 12%, transparent)` }}
+                      >
+                        <CalendarDays className="w-3.5 h-3.5" />
+                        Exam{' '}
+                        {formatDate(new Date(`${currentSubject.examDate}T12:00:00`), {
+                          weekday: 'short',
+                          day: 'numeric',
+                          month: 'short',
+                        })}
+                        {(() => {
+                          const d = daysUntil(currentSubject.examDate);
+                          return d > 0 ? ` · ${d} ${d === 1 ? 'day' : 'days'}` : d === 0 ? ' · today' : '';
+                        })()}
+                      </span>
+                      <span>
+                        {currentSubject.paperType} · {syllabusUnitCount(currentSubject.data)} units
+                      </span>
+                    </div>
                   </div>
-
-                  <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                    {currentSubject.name} Curriculum
-                  </h1>
                 </div>
 
-                {/* Right Quick Telemetry Figures */}
-                <div className="flex items-center gap-6 font-mono tabular-nums">
-                  <div>
-                    <div className="text-[11px] font-sans text-slate-500 dark:text-slate-400">
-                      Chapters Completed
+                <div className="grid grid-cols-4 gap-2 md:gap-3 shrink-0">
+                  {[
+                    { label: 'Done', value: currentStages.done, of: currentStages.total },
+                    { label: 'Marks', value: currentSubjectStats.earnedMarks, of: currentSubjectStats.totalMarks },
+                    { label: 'Revised', value: currentStages.revised, of: currentStages.total },
+                    { label: 'PYQs', value: currentStages.practised, of: currentStages.total },
+                  ].map((f) => (
+                    <div key={f.label} className="card px-3 py-2.5 min-w-[76px]">
+                      <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{f.label}</div>
+                      <div className="font-display text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100 leading-tight">
+                        {f.value}
+                        <span className="text-xs font-medium text-slate-400 dark:text-slate-500">/{f.of}</span>
+                      </div>
                     </div>
-                    <div className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      {currentSubjectStats.n}
-                      <span className="text-sm font-normal text-slate-400 dark:text-slate-500">
-                        /{currentSubjectStats.total}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="h-8 w-px bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-800" />
-
-                  <div>
-                    <div className="text-[11px] font-sans text-slate-500 dark:text-slate-400">
-                      Estimated Marks
-                    </div>
-                    <div className="text-lg font-bold" style={{ color: activeAccent }}>
-                      {currentSubjectStats.earnedMarks}
-                      <span className="text-sm font-normal text-slate-400 dark:text-slate-500">
-                        /{currentSubjectStats.totalMarks}M
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="h-8 w-px bg-slate-200 dark:bg-slate-800 pitch:bg-zinc-800" />
-
-                  <div>
-                    <div className="text-[11px] font-sans text-slate-500 dark:text-slate-400">
-                      Completion
-                    </div>
-                    <div className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      {currentSubjectStats.pct}%
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Workspace Toolbar: Search, Status Segmented Control, Chemistry Branch Filter, Collapse Toggle */}
-              <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
-                  {/* Live Search Input */}
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={`Search ${currentSubject.name} chapters or units...`}
-                      className="w-full pl-9 pr-8 py-1.5 text-xs md:text-sm bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-slate-400 dark:focus:border-slate-600 pitch:focus:border-zinc-600 transition-colors"
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Status Segmented Filter Controls */}
-                  <div className="inline-flex items-center p-1 bg-slate-200/70 dark:bg-slate-900 pitch:bg-zinc-900/90 border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 rounded-lg self-start">
-                    {(
-                      [
-                        { id: 'all', label: `All (${currentSubjectStats.total})` },
-                        {
-                          id: 'pending',
-                          label: `Remaining (${currentSubjectStats.total - currentSubjectStats.n})`,
-                        },
-                        { id: 'completed', label: `Completed (${currentSubjectStats.n})` },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setStatusFilter(tab.id)}
-                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 font-mono tabular-nums ${
-                          statusFilter === tab.id
-                            ? 'bg-white dark:bg-[#111827] pitch:bg-[#070709] text-slate-900 dark:text-slate-100 shadow-2xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Chemistry Branch Filter */}
-                  {activeTab === 'chem' && (
-                    <div className="inline-flex items-center p-1 bg-slate-200/70 dark:bg-slate-900 pitch:bg-zinc-900/90 border border-slate-200/80 dark:border-slate-800 pitch:border-zinc-800 rounded-lg self-start">
-                      {(['all', 'Physical', 'Inorganic', 'Organic'] as const).map((branch) => (
-                        <button
-                          key={branch}
-                          type="button"
-                          onClick={() => setBranchFilter(branch)}
-                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                            branchFilter === branch
-                              ? 'bg-white dark:bg-[#111827] pitch:bg-[#070709] text-slate-900 dark:text-slate-100 shadow-2xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                          }`}
-                        >
-                          {branch === 'all' ? 'All Branches' : branch}
-                        </button>
-                      ))}
-                    </div>
+              {/* Toolbar: search, show all / left / done, chemistry branch, fold all */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative flex-1 min-w-[200px] max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={`Search ${currentSubject.name}`}
+                    className="w-full h-10 pl-10 pr-9 text-sm bg-(--bg-surface) border border-(--line) rounded-full text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-(--a) focus:ring-4 focus:ring-(--a-soft) transition-[border-color,box-shadow]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
 
-                {/* Expand / Collapse All Units Control */}
+                <div className="inline-flex items-center h-10 p-1 bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 rounded-full">
+                  {(
+                    [
+                      { id: 'all', label: 'All', n: currentSubjectStats.total },
+                      { id: 'pending', label: 'Left', n: currentSubjectStats.total - currentSubjectStats.n },
+                      { id: 'completed', label: 'Done', n: currentSubjectStats.n },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.id)}
+                      aria-pressed={statusFilter === tab.id}
+                      className={`h-8 px-3.5 text-sm font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                        statusFilter === tab.id
+                          ? 'bg-(--bg-surface) text-slate-900 dark:text-slate-50 shadow-sm'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {tab.label} <span className="tabular-nums text-slate-400 dark:text-slate-500">{tab.n}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {activeTab === 'chem' && (
+                  <div className="inline-flex items-center h-10 p-1 bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 rounded-full">
+                    {(['all', 'Physical', 'Inorganic', 'Organic'] as const).map((branch) => (
+                      <button
+                        key={branch}
+                        type="button"
+                        onClick={() => setBranchFilter(branch)}
+                        aria-pressed={branchFilter === branch}
+                        className={`h-8 px-3 text-sm font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                          branchFilter === branch
+                            ? 'bg-(--bg-surface) text-slate-900 dark:text-slate-50 shadow-sm'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {branch === 'all' ? 'All branches' : branch}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleToggleAllUnits}
-                  className="self-start lg:self-auto px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-white dark:bg-[#111827] pitch:bg-[#070709] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className="press ml-auto h-10 px-4 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
-                  {areAllCurrentCollapsed ? (
-                    <>
-                      <ChevronsUpDown className="w-3.5 h-3.5" />
-                      <span>Expand All Units</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronsDownUp className="w-3.5 h-3.5" />
-                      <span>Collapse All Units</span>
-                    </>
-                  )}
+                  {areAllCurrentCollapsed ? <ChevronsUpDown className="w-4 h-4" /> : <ChevronsDownUp className="w-4 h-4" />}
+                  {areAllCurrentCollapsed ? 'Expand all' : 'Collapse all'}
                 </button>
               </div>
 
               {/* Multi-Pane Grid: Primary Curriculum Grid (8 cols) + Right Analytics Inspector (4 cols) */}
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                {/* Primary Curriculum Viewport */}
-                <div className="xl:col-span-8 space-y-3">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Units and chapters */}
+                <div className="lg:col-span-8 space-y-3">
                   {filteredUnits.length === 0 ? (
-                    <div className="bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-lg p-10 text-center">
+                    <div className="card p-10 text-center">
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                         No matching chapters found
                       </p>
@@ -2265,15 +2633,15 @@ export default function App() {
                           setStatusFilter('all');
                           setBranchFilter('all');
                         }}
-                        className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                        className="btn-accent press h-10 px-4 rounded-full text-sm font-semibold cursor-pointer whitespace-nowrap"
                       >
-                        Reset Filters
+                        Show everything
                       </button>
                     </div>
                   ) : (
                     filteredUnits.map(({ idx, unitData, visibleChapters, inheritedSection }) => {
                       const collapseKey = `${activeTab}-${idx}`;
-                      const isCollapsed = Boolean(collapsedUnits[collapseKey]);
+                      const isCollapsed = isUnitCollapsed(collapseKey);
 
                       return (
                         <SubjectCard
@@ -2285,13 +2653,11 @@ export default function App() {
                           visibleChapters={visibleChapters}
                           progress={progress}
                           onToggle={handleToggle}
+                          onSetStage={handleSetStage}
                           onBulkToggle={handleBulkToggle}
                           isCollapsed={isCollapsed}
                           onToggleCollapse={() =>
-                            setCollapsedUnits((prev) => ({
-                              ...prev,
-                              [collapseKey]: !prev[collapseKey],
-                            }))
+                            setCollapsedUnits((prev) => ({ ...prev, [collapseKey]: !isCollapsed }))
                           }
                           accentColor={activeAccent}
                           isHighlighted={highlightedUnit === idx}
@@ -2305,20 +2671,95 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Right Analytics & Exam Inspector Pane */}
-                <div className="xl:col-span-4 xl:sticky xl:top-20">
-                  <AnalyticsInspector
+                {/* Side panel: this subject's exam plan and marks by section, then the reset button */}
+                <div className="lg:col-span-4 lg:sticky lg:top-safe-36 space-y-3">
+                  <SubjectSidePanel
                     subject={currentSubject}
                     progress={progress}
                     accentColor={activeAccent}
                     onJumpToUnit={handleJumpToUnit}
                   />
+                  {!isParentView && currentSubjectStats.n > 0 && (
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      {confirmResetSubject ? (
+                        <>
+                          <span className="text-sm text-slate-500 dark:text-slate-400">Untick every {currentSubject.name} chapter?</span>
+                          <button
+                            type="button"
+                            onClick={handleResetActiveSubject}
+                            className="press h-9 px-3.5 rounded-full bg-red-600 text-white text-sm font-semibold hover:bg-red-700 cursor-pointer whitespace-nowrap"
+                          >
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmResetSubject(false)}
+                            className="press h-9 px-3.5 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) cursor-pointer whitespace-nowrap"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetSubject(true)}
+                          className="press h-9 px-3.5 rounded-full text-sm font-medium text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Reset {currentSubject.name}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </>
           )}
         </main>
       </div>
+
+      {/* "Session deleted · Undo" toast */}
+      {deletedLog && (
+        <div
+          role="status"
+          className="fixed z-40 left-1/2 -translate-x-1/2 bottom-[calc(var(--sab)+5.5rem)] lg:bottom-[calc(var(--sab)+1.5rem)] w-max max-w-[calc(100vw-2rem)]"
+        >
+          <div className="flex items-center gap-3 pl-4 pr-2 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-lg text-sm">
+            <span className="truncate">
+              Deleted {formatDurationHuman(deletedLog.log.durationSeconds)} of{' '}
+              {(SUBJECTS.find((s) => s.id === deletedLog.log.subjectId) || SUBJECTS[0]).name}
+            </span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              className="px-3 py-1.5 rounded-lg font-semibold text-emerald-300 dark:text-emerald-700 hover:bg-white/10 dark:hover:bg-slate-900/10 cursor-pointer shrink-0"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeletedLog(null)}
+              aria-label="Dismiss"
+              className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:bg-white/10 dark:hover:bg-slate-900/10 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
+      <nav
+        aria-label="Main"
+        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-(--bg-surface) border-t border-(--line)"
+      >
+        <div
+          className="grid max-w-xl mx-auto px-2 pt-1.5 pb-1"
+          style={{ gridTemplateColumns: `repeat(${navTabs.length}, minmax(0, 1fr))` }}
+        >
+          {navTabs.map(renderNavButton)}
+        </div>
+      </nav>
     </div>
   );
 }

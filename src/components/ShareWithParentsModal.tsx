@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Check, Copy, ExternalLink, Lock, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Lock, RefreshCw, Send, ShieldCheck, X } from 'lucide-react';
+import { Share } from '@capacitor/share';
+import { getShareOrigin, isNativeApp } from '../native';
 
 interface ShareWithParentsModalProps {
   isOpen: boolean;
@@ -22,7 +24,21 @@ export default function ShareWithParentsModal({
 
   if (!isOpen) return null;
 
-  const shareUrl = shareToken ? `${window.location.origin}/parent/${shareToken}` : '';
+  const shareUrl = shareToken ? `${getShareOrigin()}/parent/${shareToken}` : '';
+
+  const handleNativeShare = async () => {
+    if (!shareUrl) return;
+    try {
+      await Share.share({
+        title: 'My study progress',
+        text: 'Live view of my UP Board Class 12 study progress:',
+        url: shareUrl,
+        dialogTitle: 'Send link to parents',
+      });
+    } catch {
+      // Share sheet dismissed
+    }
+  };
 
   const handleCopy = async () => {
     if (!shareUrl) return;
@@ -54,7 +70,7 @@ export default function ShareWithParentsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+        className="fixed inset-0 bg-slate-950/60 animate-fade-in"
         onClick={onClose}
       />
 
@@ -63,12 +79,12 @@ export default function ShareWithParentsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-parents-title"
-        className="relative z-10 w-full max-w-md bg-white dark:bg-[#111827] pitch:bg-[#070709] border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-5"
+        className="relative z-10 w-full max-w-md animate-pop-in bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 shadow-xl space-y-5"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-mono text-emerald-600 dark:text-emerald-400 mb-1">
+            <div className="inline-flex items-center gap-1.5 text-xs tabular-nums text-emerald-600 dark:text-emerald-400 mb-1">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Read-Only · Zero Personal Data</span>
             </div>
@@ -110,7 +126,7 @@ export default function ShareWithParentsModal({
                   readOnly
                   value={shareUrl}
                   onClick={(e) => (e.target as HTMLInputElement).select()}
-                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900 pitch:bg-black font-mono text-xs text-slate-800 dark:text-slate-200 focus:outline-none"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 bg-slate-50 dark:bg-slate-900 pitch:bg-black tabular-nums text-xs text-slate-800 dark:text-slate-200 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -130,10 +146,20 @@ export default function ShareWithParentsModal({
                   )}
                 </button>
               </div>
+              {isNativeApp && (
+                <button
+                  type="button"
+                  onClick={handleNativeShare}
+                  className="mt-2 w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-900 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send via WhatsApp, SMS…</span>
+                </button>
+              )}
             </div>
 
             {resetSuccess && (
-              <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400">
+              <div className="text-xs tabular-nums text-emerald-600 dark:text-emerald-400">
                 New link generated. The previous link has been deleted and deactivated.
               </div>
             )}
@@ -141,7 +167,8 @@ export default function ShareWithParentsModal({
             {/* Footer Controls: Preview + Reset Link */}
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 pitch:border-zinc-900 flex flex-wrap items-center justify-between gap-2">
               <a
-                href={`/parent/${shareToken}`}
+                href={isNativeApp ? shareUrl : `/parent/${shareToken}`}
+                {...(isNativeApp ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                 className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
               >
                 <span>Open Parent View</span>

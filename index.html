@@ -1,22 +1,37 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B0F17" />
-    <meta name="description" content="A comprehensive chapter-wise study checklist for UP Board Class 12 subjects with AI-powered study guides." />
-    <meta property="og:title" content="UP BOARD WEB" />
-    <meta property="og:description" content="A comprehensive chapter-wise study checklist for UP Board Class 12 subjects with AI-powered study guides." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F8FAFC" />
+    <meta name="description" content="Chapter-wise study tracker for UP Board Class 12: syllabus checklist with marks, revision tracking, focus timer, study calendar and exam countdown." />
+    <meta property="og:title" content="UP Board Class 12" />
+    <meta property="og:description" content="Chapter-wise study tracker for UP Board Class 12: syllabus checklist with marks, revision tracking, focus timer, study calendar and exam countdown." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="UP Board" />
-    <link rel="icon" type="image/png" href="/upboardlogo.png" />
-    <link rel="shortcut icon" type="image/png" href="/upboardlogo.png" />
-    <link rel="apple-touch-icon" href="/upboardlogo.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-    <title>UP BOARD WEB</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>UP Board Class 12</title>
+    <script>
+      // Apply the saved theme before the first paint, so the page doesn't flash the wrong colours
+      try {
+        var r = document.documentElement;
+        var t = localStorage.getItem('upboard_theme');
+        if (!t) t = JSON.parse(localStorage.getItem('upboard_darkmode') || 'false') ? 'dark' : 'light';
+        if (t === 'dark' || t === 'pitch') r.classList.add('dark');
+        if (t === 'pitch') r.classList.add('pitch');
+        var c = localStorage.getItem('upboard_color_theme');
+        if (c && c !== 'classic') r.setAttribute('data-theme', c);
+      } catch (e) {}
+      // Android app: if the app's script fails to start, still take the launch splash down
+      window.__splashFallback = setTimeout(function () {
+        try {
+          window.Capacitor && window.Capacitor.nativePromise('SplashScreen', 'hide', {});
+        } catch (e) {}
+      }, 5000);
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -22,9 +22,25 @@ service cloud.firestore {
     // ===============================================================
     // Data Model Validation
     // ===============================================================
+    // Path of the signed-in student's private workspace document
+    function privateDocPath() {
+      return /databases/$(database)/documents/artifacts/upboard-checklist/users/$(request.auth.uid)/progress/upboard_5subj_tasks;
+    }
+
+    // The token must be the one currently recorded in the student's own private workspace.
+    // This limits every account to a single shared_progress document (no mass document creation).
+    function isOwnCurrentToken(token) {
+      return exists(privateDocPath()) &&
+             get(privateDocPath()).data.get('parentShareToken', '') == token;
+    }
+
     function isValidProgress(data) {
       return data.keys().hasAll(['state']) &&
-             data.state is map;
+             data.keys().hasOnly(['state', 'studyLogs', 'parentShareToken']) &&
+             data.state is map &&
+             data.state.size() <= 300 &&
+             (!('studyLogs' in data) || (data.studyLogs is list && data.studyLogs.size() <= 10000)) &&
+             (!('parentShareToken' in data) || isValidToken(data.parentShareToken));
     }
 
     function isValidSharedProgress(data) {
@@ -51,11 +67,15 @@ service cloud.firestore {
              data.updatedAt is string &&
              data.updatedAt.size() <= 64 &&
              data.overallReadiness is map &&
+             data.overallReadiness.keys().hasOnly(['doneChapters', 'totalChapters', 'pct', 'earnedMarks', 'totalMarks']) &&
              data.subjectProgress is map &&
+             data.subjectProgress.keys().hasOnly(['phy', 'chem', 'math', 'eng', 'hin']) &&
              data.dailyStudyMinutes is map &&
+             data.dailyStudyMinutes.size() <= 2000 &&
              data.state is map &&
+             data.state.size() <= 300 &&
              data.studyLogs is list &&
-             data.studyLogs.size() <= 5000;
+             data.studyLogs.size() <= 2000;
     }
 
     // ===============================================================
@@ -79,11 +99,13 @@ service cloud.firestore {
       // Only the authenticated student who owns this document can create, update, or reset/delete it
       allow create: if isAuthenticated() &&
                        isValidToken(token) &&
+                       isOwnCurrentToken(token) &&
                        isValidSharedProgress(request.resource.data);
 
       allow update: if isAuthenticated() &&
                        isValidToken(token) &&
                        resource.data.ownerId == request.auth.uid &&
+                       isOwnCurrentToken(token) &&
                        isValidSharedProgress(request.resource.data);
 
       allow delete: if isAuthenticated() &&

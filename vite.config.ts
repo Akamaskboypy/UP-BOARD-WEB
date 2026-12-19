@@ -1,62 +1,41 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig, loadEnv} from 'vite';
+import {defineConfig} from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(({mode}) => {
-  const env = loadEnv(mode, '.', '');
+export default defineConfig(() => {
   return {
     plugins: [
       react(), 
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['upboardlogo.png', 'icon.svg'],
+        includeAssets: ['favicon-32.png', 'apple-touch-icon.png', 'app-mark.webp'],
         devOptions: {
           enabled: true
         },
         manifest: {
           name: 'UP Board Class 12',
           short_name: 'UP Board',
-          description: 'Chapter-wise Study Checklist for UP Board Class 12',
-          theme_color: '#1a1a1a',
-          background_color: '#f0ece4',
+          description: 'Chapter-wise study tracker for UP Board Class 12',
+          theme_color: '#F8FAFC',
+          background_color: '#0B0F17',
           display: 'standalone',
           icons: [
-            {
-              src: '/upboardlogo.png',
-              sizes: '554x554',
-              type: 'image/png',
-              purpose: 'any'
-            },
-            {
-              src: 'icon.svg',
-              sizes: '192x192',
-              type: 'image/svg+xml',
-              purpose: 'any maskable'
-            },
-            {
-              src: 'icon.svg',
-              sizes: '512x512',
-              type: 'image/svg+xml',
-              purpose: 'any maskable'
-            }
+            { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
           ]
         }
       })
     ],
-    define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
     },
   };
