@@ -88,6 +88,17 @@ public class StudyAppPlugin extends Plugin {
 
     // ---------------------------------------------------------------- timer
 
+    /**
+     * A number sent from the web app, as a long. Not call.getDouble/getInt: the JSON parser turns a
+     * whole number that doesn't fit in an int (any timestamp, like Date.now()) into a Long, and those
+     * return the default for a Long. That read every start time as 0, so the Pomodoro restarted "now"
+     * whenever the reopened app sent its state back.
+     */
+    static long wholeNumber(PluginCall call, String key) {
+        Object v = call.getData().opt(key);
+        return v instanceof Number ? ((Number) v).longValue() : 0L;
+    }
+
     @PluginMethod
     public void updateTimer(PluginCall call) {
         Context c = getContext();
@@ -99,10 +110,10 @@ public class StudyAppPlugin extends Plugin {
         String phase = call.getString("phase", "focus");
         s.phase = "shortBreak".equals(phase) || "longBreak".equals(phase) ? phase : "focus";
         s.title = call.getString("title", "");
-        s.accumMs = Math.max(0L, call.getDouble("accumMs", 0d).longValue());
-        s.startedAtMs = s.running ? Math.max(0L, call.getDouble("startedAtMs", 0d).longValue()) : 0L;
+        s.accumMs = Math.max(0L, wholeNumber(call, "accumMs"));
+        s.startedAtMs = s.running ? Math.max(0L, wholeNumber(call, "startedAtMs")) : 0L;
         if (s.running && s.startedAtMs == 0L) s.startedAtMs = System.currentTimeMillis();
-        s.targetSec = "pomodoro".equals(s.mode) ? Math.max(0, call.getInt("targetSec", 0)) : 0;
+        s.targetSec = "pomodoro".equals(s.mode) ? (int) Math.max(0L, Math.min(86400L, wholeNumber(call, "targetSec"))) : 0;
         s.save(c);
         Alarms.syncTimerEnd(c, s);
         TimerService.refresh(c);
