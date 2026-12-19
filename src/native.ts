@@ -79,6 +79,9 @@ interface StudyAppPlugin {
   getDailyReminder(): Promise<ReminderSettings>;
   setKeepScreenOn(options: { enabled: boolean }): Promise<void>;
   setWindowBackground(options: { color: string }): Promise<void>;
+  /** Android 16+ Live Updates: whether the running timer can show as a status bar chip */
+  getLiveUpdateStatus(): Promise<{ supported: boolean; allowed: boolean }>;
+  openLiveUpdateSettings(): Promise<void>;
   checkPermissions(): Promise<{ notifications: PermissionState }>;
   requestPermissions(): Promise<{ notifications: PermissionState }>;
   addListener(

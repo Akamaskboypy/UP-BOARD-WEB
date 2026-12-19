@@ -1,7 +1,11 @@
 package io.github.akamaskboypy.upboard;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.provider.Settings;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.view.WindowManager;
@@ -12,6 +16,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
+import androidx.core.app.NotificationManagerCompat;
 import java.lang.ref.WeakReference;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -121,6 +126,39 @@ public class StudyAppPlugin extends Plugin {
         ret.put("timer", timerToJs(TimerState.load(c)));
         ret.put("pending", pending);
         call.resolve(ret);
+    }
+
+    // ---------------------------------------------------------------- status bar chip (Live Updates)
+
+    /** Whether the running timer can show as a status bar chip: Android 16+ and allowed by the user. */
+    @PluginMethod
+    public void getLiveUpdateStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        boolean supported = Build.VERSION.SDK_INT >= 36;
+        ret.put("supported", supported);
+        ret.put("allowed", supported && NotificationManagerCompat.from(getContext()).canPostPromotedNotifications());
+        call.resolve(ret);
+    }
+
+    /** Opens the system screen where Live Updates are turned on or off for this app. */
+    @PluginMethod
+    public void openLiveUpdateSettings(PluginCall call) {
+        Context c = getContext();
+        String action = Build.VERSION.SDK_INT >= 36
+            ? Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS
+            : Settings.ACTION_APP_NOTIFICATION_SETTINGS;
+        Intent i = new Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            // Not every device has the Live Updates screen: fall back to the app's notification settings
+            c.startActivity(
+                new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            );
+        }
+        call.resolve();
     }
 
     // ---------------------------------------------------------------- widget

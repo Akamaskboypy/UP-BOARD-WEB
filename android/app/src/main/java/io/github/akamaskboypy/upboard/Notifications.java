@@ -84,6 +84,11 @@ final class Notifications {
             return b.build();
         }
 
+        // Android 16+ Live Update: the ongoing timer is shown as a chip in the status bar, like a call.
+        // The chip shows the chronometer while running and the short text while paused. Requirements:
+        // ongoing, a title, standard style, not colorized, a channel above IMPORTANCE_MIN.
+        b.setRequestPromotedOngoing(true);
+
         if (s.running) {
             b.setContentTitle(s.phaseLabel() + (s.isCountdown() ? " · time left" : ""))
                 .setContentText(subtitle)
@@ -99,6 +104,7 @@ final class Notifications {
         } else {
             String clock = s.isCountdown() ? TimerState.formatClock(s.remainingMs(now)) + " left" : TimerState.formatClock(s.elapsedMs(now));
             b.setContentTitle(s.phaseLabel() + " · paused at " + clock).setContentText(subtitle).setShowWhen(false);
+            b.setShortCriticalText("Paused");
             b.addAction(0, "Resume", timerActionIntent(c, TimerActionReceiver.ACTION_RESUME, 22));
         }
         b.addAction(0, s.isBreak() ? "End break" : "Finish & save", timerActionIntent(c, TimerActionReceiver.ACTION_FINISH, 23));

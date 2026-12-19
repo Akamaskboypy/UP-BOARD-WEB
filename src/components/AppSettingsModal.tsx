@@ -69,6 +69,7 @@ export default function AppSettingsModal({
   const [reminderTime, setReminderTime] = useState('18:00');
   const [notifState, setNotifState] = useState<PermissionState | 'unknown'>('unknown');
   const [saved, setSaved] = useState(false);
+  const [liveUpdates, setLiveUpdates] = useState<{ supported: boolean; allowed: boolean } | null>(null);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [backupMsg, setBackupMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -88,9 +89,19 @@ export default function AppSettingsModal({
         setReminderTime(`${pad(r.hour)}:${pad(r.minute)}`);
       })
       .catch(() => {});
-    StudyApp.checkPermissions()
-      .then((p) => setNotifState(p.notifications))
-      .catch(() => {});
+    // Re-checked when coming back from Android Settings
+    const checkAccess = () => {
+      if (document.visibilityState !== 'visible') return;
+      StudyApp.checkPermissions()
+        .then((p) => setNotifState(p.notifications))
+        .catch(() => {});
+      StudyApp.getLiveUpdateStatus()
+        .then(setLiveUpdates)
+        .catch(() => setLiveUpdates(null));
+    };
+    checkAccess();
+    document.addEventListener('visibilitychange', checkAccess);
+    return () => document.removeEventListener('visibilitychange', checkAccess);
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -367,6 +378,30 @@ export default function AppSettingsModal({
                       If nothing happens, allow them in Android Settings → Apps → UP Board → Notifications.
                     </div>
                   )}
+                </div>
+              )}
+              {/* Android 16+: the running timer as a chip in the status bar */}
+              {notifState === 'granted' && liveUpdates?.supported && (
+                <div className="flex items-center justify-between gap-4 pt-1">
+                  <div className="min-w-0">
+                    <div className="text-sm text-slate-700 dark:text-slate-200">Timer in the status bar</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {liveUpdates.allowed
+                        ? 'On: a running timer shows as a chip next to the clock.'
+                        : 'Off: turn on Live Updates to see the timer next to the clock.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => StudyApp.openLiveUpdateSettings().catch(() => {})}
+                    className={`px-3 py-2 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
+                      liveUpdates.allowed
+                        ? 'border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        : 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                    }`}
+                  >
+                    {liveUpdates.allowed ? 'Settings' : 'Turn on'}
+                  </button>
                 </div>
               )}
             </section>
