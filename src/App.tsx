@@ -44,9 +44,10 @@ import {
   ThemeMode,
   TimerMode,
 } from './types';
-import { DEFAULT_COLOR_THEME, savedColorTheme } from './themes';
+import { DEFAULT_COLOR_THEME, savedColorTheme, themeOption } from './themes';
 
-const THEMES_V2_KEY = 'upboard_themes_v2';
+const THEMES_V3_KEY = 'upboard_themes_v3';
+const EFFECTS_KEY = 'upboard_effects';
 import SubjectCard from './components/SubjectCard';
 import SubjectSidePanel from './components/SubjectSidePanel';
 import type { StudyTimerCalendarViewProps } from './components/StudyTimerCalendarView';
@@ -597,10 +598,10 @@ export default function App() {
   const [colorTheme, setColorTheme] = useState<ColorTheme>(() => {
     try {
       const raw = localStorage.getItem('upboard_color_theme');
-      // 1.0.13 redesigned the themes: the old default (Blue, now still in Settings) moves to Phoenix once
-      if (localStorage.getItem(THEMES_V2_KEY) !== '1') {
-        localStorage.setItem(THEMES_V2_KEY, '1');
-        if (raw === null || raw === 'classic') return DEFAULT_COLOR_THEME;
+      // 1.0.16 brought the scene themes: everyone starts once on Winter (any theme can be picked again)
+      if (localStorage.getItem(THEMES_V3_KEY) !== '1') {
+        localStorage.setItem(THEMES_V3_KEY, '1');
+        return 'winter';
       }
       const saved = savedColorTheme(raw);
       if (saved) return saved;
@@ -609,6 +610,25 @@ export default function App() {
     }
     return DEFAULT_COLOR_THEME;
   });
+
+  // Moving scene effects (snow, stars, ...): on unless turned off in Settings
+  const [effectsOn, setEffectsOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(EFFECTS_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    const root = document.documentElement;
+    if (effectsOn) delete root.dataset.effects;
+    else root.dataset.effects = 'off';
+    try {
+      localStorage.setItem(EFFECTS_KEY, effectsOn ? 'on' : 'off');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [effectsOn]);
 
   // Workspace UI Filters & State
   const [searchQuery, setSearchQuery] = useState('');
@@ -706,6 +726,9 @@ export default function App() {
     } else {
       root.dataset.theme = colorTheme;
     }
+    // Scene themes paint a scene behind the app (components/SceneLayer)
+    if (themeOption(colorTheme).group === 'scene') root.dataset.scene = colorTheme;
+    else delete root.dataset.scene;
 
     try {
       localStorage.setItem('upboard_theme', theme);
@@ -1932,7 +1955,7 @@ export default function App() {
   // Loading State
   if (showingLoader) {
     return (
-      <div className="min-h-app bg-(--bg-canvas) flex flex-col items-center justify-center gap-3 p-6">
+      <div className="min-h-app bg-(--bg-page) flex flex-col items-center justify-center gap-3 p-6">
         <div className="w-6 h-6 border-2 border-slate-300 dark:border-slate-700 pitch:border-zinc-800 border-t-slate-900 dark:border-t-slate-100 rounded-full animate-spin" />
         <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
           {isParentView ? 'Loading shared student progress...' : 'Initializing study workspace...'}
@@ -1944,7 +1967,7 @@ export default function App() {
   // Invalid or Reset Parent Link Screen
   if (isParentView && parentViewNotFound) {
     return (
-      <div className="min-h-app bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
+      <div className="min-h-app bg-(--bg-page) text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-6">
         <div className="max-w-md w-full bg-white dark:bg-(--bg-surface) pitch:bg-(--bg-surface) border border-slate-200 dark:border-slate-800 pitch:border-zinc-800 rounded-xl p-6 md:p-8 text-center space-y-4">
           <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-5 h-5" />
@@ -1969,7 +1992,7 @@ export default function App() {
       { icon: CalendarDays, title: 'Exam countdown', text: 'The pace each paper needs to be done in time.' },
     ];
     return (
-      <div className="relative min-h-app overflow-hidden bg-(--bg-canvas) text-slate-900 dark:text-slate-100 flex flex-col p-6 md:p-10">
+      <div className="relative min-h-app overflow-hidden bg-(--bg-page) text-slate-900 dark:text-slate-100 flex flex-col p-6 md:p-10">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute left-1/2 top-[28%] -translate-x-1/2 -translate-y-1/2 w-[720px] h-[720px] rounded-full"
@@ -2159,11 +2182,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-app flex bg-(--bg-canvas) text-slate-900 dark:text-slate-100">
+    <div className="min-h-app flex bg-(--bg-page) text-slate-900 dark:text-slate-100">
       {/* Side navigation rail (tablet landscape and desktop) */}
       <nav
         aria-label="Main"
-        className="hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-(--bg-chrome) border-r border-(--line) h-app sticky top-safe"
+        className="glass hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-(--bg-chrome) border-r border-(--line) h-app sticky top-safe"
       >
         <div className="mb-5">{renderAvatar('w-10 h-10')}</div>
         {navTabs.map(renderNavButton)}
@@ -2189,7 +2212,7 @@ export default function App() {
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar: page title on the left, timer, sharing and settings on the right */}
-        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 lg:px-8 bg-(--bg-chrome) border-b border-(--line) flex items-center justify-between gap-4">
+        <header className="glass sticky top-safe z-30 h-14 px-4 md:px-6 lg:px-8 bg-(--bg-chrome) border-b border-(--line) flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="lg:hidden">{renderAvatar('w-8 h-8')}</div>
             <div className="min-w-0">
@@ -2336,6 +2359,8 @@ export default function App() {
               onChangeTheme={setTheme}
               colorTheme={colorTheme}
               onChangeColorTheme={setColorTheme}
+              effectsOn={effectsOn}
+              onChangeEffects={setEffectsOn}
               onOpenShare={() => {
                 setSettingsOpen(false);
                 handleOpenShareModal();
@@ -2376,7 +2401,7 @@ export default function App() {
         {workspaceView === 'curriculum' && (
           <nav
             aria-label="Subjects"
-            className="sticky top-safe-14 z-20 bg-(--bg-chrome) border-b border-(--line)"
+            className="glass sticky top-safe-14 z-20 bg-(--bg-chrome) border-b border-(--line)"
           >
             <div className="flex items-center gap-2 px-4 md:px-6 lg:px-8 py-2.5 overflow-x-auto [scrollbar-width:none]">
               {SUBJECTS.map((subj) => {
@@ -2751,7 +2776,7 @@ export default function App() {
       {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
       <nav
         aria-label="Main"
-        className="lg:hidden fixed z-30 bottom-safe inset-x-safe bg-(--bg-surface) border-t border-(--line)"
+        className="glass lg:hidden fixed z-30 bottom-safe inset-x-safe bg-(--bg-tabbar) border-t border-(--line)"
       >
         <div
           className="grid max-w-xl mx-auto px-2 pt-1.5 pb-1"

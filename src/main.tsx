@@ -1,6 +1,7 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import SceneLayer from './components/SceneLayer';
 import '@fontsource-variable/plus-jakarta-sans';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
@@ -22,6 +23,7 @@ if (!isNativeApp) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <SceneLayer />
     <App />
   </StrictMode>,
 );

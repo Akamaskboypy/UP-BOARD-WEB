@@ -15,6 +15,9 @@ interface AppSettingsModalProps {
   onChangeTheme: (next: ThemeMode) => void;
   colorTheme: ColorTheme;
   onChangeColorTheme: (next: ColorTheme) => void;
+  /** Moving scene effects (snow, stars, ...) */
+  effectsOn: boolean;
+  onChangeEffects: (next: boolean) => void;
   /** Opens the "Share with parents" dialog */
   onOpenShare: () => void;
   backup: {
@@ -62,6 +65,8 @@ export default function AppSettingsModal({
   onChangeTheme,
   colorTheme,
   onChangeColorTheme,
+  effectsOn,
+  onChangeEffects,
   onOpenShare,
   backup,
   account,
@@ -170,7 +175,7 @@ export default function AppSettingsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-settings-title"
-        className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain animate-pop-in bg-(--bg-surface) border border-(--line) rounded-[1.75rem] p-6 shadow-2xl space-y-6 [&>section]:border-t [&>section]:border-(--line) [&>section]:pt-6"
+        className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain animate-pop-in bg-(--bg-surface) border border-(--line) rounded-[1.75rem] p-6 shadow-2xl space-y-6 [&>section]:border-t [&>section]:border-(--line) [&>section]:pt-6"
       >
         <div className="flex items-start justify-between gap-3">
           <h2
@@ -188,6 +193,34 @@ export default function AppSettingsModal({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className={sectionTitle}>Theme</div>
+            <ThemeSwitcher theme={theme} onChangeTheme={onChangeTheme} showLabels />
+          </div>
+          <ColorThemePicker value={colorTheme} onChange={onChangeColorTheme} mode={theme} />
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">Moving effects</span>
+              <span className="block text-xs text-slate-500 dark:text-slate-400">
+                Snow, petals, stars and sparks on scene themes. Turn off to save battery.
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={effectsOn}
+              aria-label="Moving effects"
+              onClick={() => onChangeEffects(!effectsOn)}
+              className={`relative shrink-0 w-11 h-6 rounded-full transition-colors cursor-pointer ${ effectsOn ? 'bg-(--a)' : 'bg-slate-300 dark:bg-slate-700 pitch:bg-zinc-700' }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${ effectsOn ? 'translate-x-5' : '' }`}
+              />
+            </button>
+          </label>
+        </section>
 
         <section className="space-y-2">
           <div className={sectionTitle}>Account</div>
@@ -216,18 +249,6 @@ export default function AppSettingsModal({
                 Sign out
               </button>
             )}
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <div className={sectionTitle}>Theme</div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-slate-700 dark:text-slate-200">Mode</span>
-            <ThemeSwitcher theme={theme} onChangeTheme={onChangeTheme} showLabels />
-          </div>
-          <div className="space-y-2">
-            <span className="text-sm text-slate-700 dark:text-slate-200">Colour</span>
-            <ColorThemePicker value={colorTheme} onChange={onChangeColorTheme} mode={theme} />
           </div>
         </section>
 
