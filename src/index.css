@@ -170,10 +170,12 @@ html[data-scene] .glass {
   --bar-top: var(--bg-chrome);
   --bar-bottom: var(--bg-canvas);
 }
-/* On scenes the bar strips are solid scene colours (the top of the scene, the bottom of it) */
+/* On scenes the system bars are see-through frosted glass like the header, rail and tab bar next to
+   them, so the scene shows from the very top of the screen to the very bottom and the snow (drawn
+   above these strips) falls across the whole screen */
 html[data-scene] {
-  --bar-top: var(--bg-canvas);
-  --bar-bottom: var(--bg-page-bottom);
+  --bar-top: var(--bg-chrome);
+  --bar-bottom: var(--bg-chrome);
 }
 
 /* Below lg the tab bar sits at the bottom, so the navigation bar strip matches it */
@@ -188,7 +190,8 @@ body {
   padding: var(--sat) var(--sar) var(--sab) var(--sal);
 }
 
-/* Solid strips behind the status bar and navigation bar, so content never scrolls under them */
+/* Strips behind the status bar and navigation bar, so content never scrolls under them unseen
+   (solid on simple themes, frosted glass on scenes) */
 body::before,
 body::after {
   content: '';
@@ -208,6 +211,7 @@ body::after {
   height: var(--sab);
   background: var(--bar-bottom);
 }
+html[data-scene] body::before,
 html[data-scene] body::after {
   -webkit-backdrop-filter: blur(16px) saturate(1.3);
   backdrop-filter: blur(16px) saturate(1.3);

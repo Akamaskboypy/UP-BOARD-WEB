@@ -97,10 +97,12 @@ function EffectCanvas({ effect, dark, front }: { effect: SceneEffect; dark: bool
     };
   }, [effect, dark]);
   return (
+    // In front: above the status and navigation bar strips (z-40), so snow falls across the whole
+    // screen, and below dialogs (z-50)
     <canvas
       ref={ref}
       aria-hidden="true"
-      className={`fixed inset-0 w-full h-full pointer-events-none ${front ? 'z-[35]' : ''}`}
+      className={`fixed inset-0 w-full h-full pointer-events-none ${front ? 'z-[45]' : ''}`}
     />
   );
 }
