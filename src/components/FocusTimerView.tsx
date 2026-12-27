@@ -33,10 +33,10 @@ const sectionLabel = 'text-xs font-medium text-slate-500 dark:text-slate-400';
 const segment = (on: boolean) =>
   `flex-1 px-3 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap ${
     on
-      ? 'bg-(--bg-surface) dark:bg-slate-700 pitch:bg-zinc-800 text-slate-900 dark:text-white shadow-sm'
+      ? 'glass-chip text-slate-900 dark:text-white'
       : 'text-slate-600 dark:text-slate-400 enabled:hover:text-slate-900 dark:enabled:hover:text-white'
   } enabled:cursor-pointer disabled:cursor-not-allowed`;
-const segmentTrack = 'flex p-1 rounded-full bg-slate-200/60 dark:bg-slate-800/60 pitch:bg-zinc-900';
+const segmentTrack = 'flex p-1 rounded-full glass-track';
 
 /** The Timer tab: a big dial with the controls under it, the timer setup, and today's sessions. */
 export default function FocusTimerView({
@@ -199,7 +199,7 @@ export default function FocusTimerView({
               onClick={() => onChangePomodoroPhase('focus')}
               aria-label="Skip break"
               title="Skip break"
-              className="w-14 h-14 rounded-full border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer"
+              className="w-14 h-14 rounded-full btn-glass text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer"
             >
               <SkipForward className="w-5 h-5" />
             </button>
@@ -210,7 +210,7 @@ export default function FocusTimerView({
               disabled={!started}
               aria-label={confirmReset ? `Discard ${formatDurationHuman(elapsedFocusSeconds)}?` : 'Reset timer'}
               title="Reset"
-              className={`h-14 rounded-full inline-flex items-center justify-center gap-1.5 press cursor-pointer disabled:opacity-40 disabled:cursor-default ${ confirmReset ? 'px-4 bg-red-600 text-white text-sm font-medium' : 'w-14 border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 enabled:hover:bg-slate-50 dark:enabled:hover:bg-slate-800' }`}
+              className={`h-14 rounded-full inline-flex items-center justify-center gap-1.5 press cursor-pointer disabled:opacity-40 disabled:cursor-default ${ confirmReset ? 'px-4 bg-red-600 text-white text-sm font-medium' : 'w-14 btn-glass text-slate-700 dark:text-slate-200' }`}
             >
               <RotateCcw className="w-5 h-5" />
               {confirmReset && <span>Discard {formatDurationHuman(elapsedFocusSeconds)}?</span>}
@@ -221,7 +221,7 @@ export default function FocusTimerView({
             type="button"
             onClick={onStartPause}
             aria-label={isRunning ? 'Pause timer' : started ? 'Resume timer' : 'Start timer'}
-            className="w-20 h-20 rounded-full inline-flex items-center justify-center shadow-lg shadow-slate-900/10 dark:shadow-black/30 press active:scale-90! cursor-pointer"
+            className="w-20 h-20 rounded-full glass-orb inline-flex items-center justify-center press active:scale-90! cursor-pointer"
             style={{ backgroundColor: ringColor, color: onAccent }}
           >
             {isRunning ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current ml-1" />}
@@ -232,7 +232,7 @@ export default function FocusTimerView({
             onClick={onOpenFocusMode}
             aria-label="Full screen focus mode"
             title="Full screen"
-            className="w-14 h-14 rounded-full border border-slate-200 dark:border-slate-700 pitch:border-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center press cursor-pointer"
+            className="w-14 h-14 rounded-full btn-glass text-slate-700 dark:text-slate-200 inline-flex items-center justify-center press cursor-pointer"
           >
             <Maximize2 className="w-5 h-5" />
           </button>
@@ -405,7 +405,7 @@ export default function FocusTimerView({
               id="timer-chapter-select"
               value={selectedChapter}
               onChange={(e) => onChangeSelectedChapter(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl border border-(--line) bg-(--bg-surface) text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-(--a) focus:ring-4 focus:ring-(--a-soft) transition-[border-color,box-shadow]"
+              className="w-full h-11 px-4 rounded-full border border-(--line) btn-glass text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-(--a) focus:ring-4 focus:ring-(--a-soft) transition-[border-color,box-shadow]"
             >
               <option value="">Whole subject ({subject.name})</option>
               {subject.data.map((u, i) => (

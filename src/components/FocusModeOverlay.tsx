@@ -83,14 +83,15 @@ export default function FocusModeOverlay({
       role="dialog"
       aria-modal="true"
       aria-label="Focus mode"
-      className="fixed inset-0 z-[60] bg-(--focus-bg) text-slate-100 flex flex-col select-none pt-safe pb-safe animate-fade-in"
+      // Always dark, whatever the app is set to, so its glass is the dark kind
+      className="dark fixed inset-0 z-[60] bg-(--focus-bg) text-slate-100 flex flex-col select-none pt-safe pb-safe animate-fade-in"
     >
       <div className="flex items-center justify-between gap-4 px-6 pt-5">
         <div className="text-xs tabular-nums uppercase tracking-[0.2em] text-slate-500">{todayLabel}</div>
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-white/10 text-sm text-slate-300 hover:bg-white/5 cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full btn-glass text-sm text-slate-200 cursor-pointer press"
         >
           <Minimize2 className="w-4 h-4" />
           <span>Exit focus</span>
@@ -131,7 +132,7 @@ export default function FocusModeOverlay({
               type="button"
               onClick={onStartPause}
               aria-label={isRunning ? 'Pause timer' : 'Start timer'}
-              className="w-20 h-20 rounded-full text-slate-950 inline-flex items-center justify-center active:scale-95 transition cursor-pointer"
+              className="w-20 h-20 rounded-full glass-orb text-slate-950 inline-flex items-center justify-center press active:scale-90! cursor-pointer"
               style={{ backgroundColor: ringColor }}
             >
               {isRunning ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current ml-1" />}
@@ -140,7 +141,7 @@ export default function FocusModeOverlay({
               <button
                 type="button"
                 onClick={onFinish}
-                className="h-14 px-6 rounded-full border border-white/15 text-white text-base font-medium inline-flex items-center gap-2 hover:bg-white/5 active:scale-95 transition cursor-pointer"
+                className="h-14 px-6 rounded-full btn-glass text-white text-base font-medium inline-flex items-center gap-2 press cursor-pointer"
               >
                 <Check className="w-5 h-5 text-emerald-400" />
                 <span>Finish &amp; save</span>

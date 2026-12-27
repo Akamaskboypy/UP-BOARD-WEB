@@ -44,6 +44,8 @@ import {
   ThemeMode,
   TimerMode,
 } from './types';
+import GlassTabs, { type GlassTab } from './components/GlassTabs';
+import { glassRef } from './liquidGlass';
 import { DEFAULT_COLOR_THEME, savedColorTheme, themeOption } from './themes';
 
 const THEMES_V3_KEY = 'upboard_themes_v3';
@@ -2067,14 +2069,16 @@ export default function App() {
     );
   }
 
-  // Main navigation: a bottom tab bar on portrait tablets and phones, a side rail in landscape
-  const navTabs: { id: typeof workspaceView; label: string; icon: typeof House }[] = [
+  const sessionActive = !isParentView && (isRunning || elapsedFocusSeconds >= 1);
+  // Main navigation: a floating tab bar on portrait tablets and phones, a floating side rail in landscape
+  const navTabs: GlassTab<typeof workspaceView>[] = [
     { id: 'home', label: 'Home', icon: House },
     { id: 'curriculum', label: 'Subjects', icon: BookOpen },
-    ...(isParentView ? [] : [{ id: 'timer' as const, label: 'Timer', icon: Timer }]),
+    ...(isParentView
+      ? []
+      : [{ id: 'timer' as const, label: 'Timer', icon: Timer, dot: sessionActive ? (isRunning ? ('running' as const) : ('paused' as const)) : null }]),
     { id: 'stats', label: 'Progress', icon: ChartColumn },
   ];
-  const sessionActive = !isParentView && (isRunning || elapsedFocusSeconds >= 1);
   const pageTitle =
     workspaceView === 'home'
       ? 'UP Board Class 12'
@@ -2108,34 +2112,6 @@ export default function App() {
     ) : (
       <AppMark className={`${size} rounded-xl shrink-0`} />
     );
-
-  const renderNavButton = (t: (typeof navTabs)[number]) => {
-    const active = workspaceView === t.id;
-    const Icon = t.icon;
-    return (
-      <button
-        key={t.id}
-        type="button"
-        onClick={() => setWorkspaceView(t.id)}
-        aria-current={active ? 'page' : undefined}
-        className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium cursor-pointer group select-none press"
-      >
-        <span
-          className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${ active ? 'bg-(--nav-active-bg) text-(--nav-active-fg)' : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900' }`}
-        >
-          <Icon className="w-5 h-5" />
-          {t.id === 'timer' && sessionActive && (
-            <span
-              className={`absolute top-1 right-3 w-2 h-2 rounded-full ring-2 ring-white dark:ring-(--bg-chrome) pitch:ring-black ${ isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500' }`}
-            />
-          )}
-        </span>
-        <span className={active ? 'font-semibold text-(--nav-active-fg)' : 'text-slate-500 dark:text-slate-400'}>
-          {t.label}
-        </span>
-      </button>
-    );
-  };
 
   const timerViewProps: StudyTimerCalendarViewProps = {
     darkMode: isDark,
@@ -2183,37 +2159,36 @@ export default function App() {
 
   return (
     <div className="min-h-app flex bg-(--bg-page) text-slate-900 dark:text-slate-100">
-      {/* Side navigation rail (tablet landscape and desktop) */}
-      <nav
-        aria-label="Main"
-        className="glass hidden lg:flex w-[88px] shrink-0 flex-col items-center gap-1 py-4 bg-(--bg-chrome) border-r border-(--line) h-app sticky top-safe"
-      >
-        <div className="mb-5">{renderAvatar('w-10 h-10')}</div>
-        {navTabs.map(renderNavButton)}
-        <div className="flex-1" />
-        {!isParentView && (
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Open settings"
-            className="w-full flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer group"
-          >
-            <span className="relative w-14 h-8 rounded-full flex items-center justify-center group-hover:bg-slate-100 dark:group-hover:bg-slate-800 pitch:group-hover:bg-zinc-900">
-              <Settings className="w-5 h-5" />
-              {syncStatus.status === 'error' && (
-                <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500" />
-              )}
-            </span>
-            Settings
-          </button>
-        )}
-      </nav>
+      {/* What scrolls towards the screen edges softens and fades, so the floating glass stays readable */}
+      <div aria-hidden="true" className="scroll-edge scroll-edge-top" data-tall={workspaceView === 'curriculum' || undefined} />
+      <div aria-hidden="true" className="scroll-edge scroll-edge-bottom" />
+
+      {/* Floating side rail (tablet landscape and desktop) */}
+      <div className="hidden lg:block w-[104px] shrink-0">
+        <nav aria-label="Main" ref={glassRef} className="glass rail sticky z-30 flex flex-col items-center p-1.5 pt-4">
+          <div className="mb-5">{renderAvatar('w-10 h-10')}</div>
+          <GlassTabs tabs={navTabs} active={workspaceView} onSelect={(id) => setWorkspaceView(id)} vertical />
+          <div className="flex-1" />
+          {!isParentView && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+              className="relative w-full h-14 rounded-[1.4rem] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-(--nav-active-bg) cursor-pointer press"
+            >
+              <Settings className="w-[22px] h-[22px]" />
+              {syncStatus.status === 'error' && <span className="absolute top-2 right-5 w-2 h-2 rounded-full bg-red-500" />}
+              Settings
+            </button>
+          )}
+        </nav>
+      </div>
 
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top bar: page title on the left, timer, sharing and settings on the right */}
-        <header className="glass sticky top-safe z-30 h-14 px-4 md:px-6 lg:px-8 bg-(--bg-chrome) border-b border-(--line) flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        {/* No top bar: glass pills float over the page. Title on the left; timer and settings on the right */}
+        <header className="sticky top-safe z-30 h-14 px-4 md:px-6 lg:pl-4 lg:pr-8 flex items-center justify-between gap-3 pointer-events-none *:pointer-events-auto">
+          <div ref={glassRef} className="glass relative flex items-center gap-2.5 min-w-0 h-11 rounded-full pl-1.5 pr-4 lg:pl-4">
             <div className="lg:hidden">{renderAvatar('w-8 h-8')}</div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
@@ -2244,7 +2219,7 @@ export default function App() {
           <div className="flex items-center gap-2 shrink-0">
             {/* Persistent Mini Header Timer Control (Hidden in Read-Only Parent View and on the Timer tab) */}
             {sessionActive && workspaceView !== 'timer' && (
-              <div className="flex items-center rounded-full border border-(--line) bg-(--bg-surface) p-1 pl-1.5 gap-1 animate-fade-in">
+              <div ref={glassRef} className="glass relative flex items-center h-11 rounded-full px-2 gap-1 animate-fade-in">
                 <button
                   type="button"
                   onClick={() => setWorkspaceView('timer')}
@@ -2309,9 +2284,10 @@ export default function App() {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 aria-label="Open settings"
-                className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 pitch:hover:bg-zinc-900 cursor-pointer shrink-0"
+                ref={glassRef}
+                className="glass relative lg:hidden w-11 h-11 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer shrink-0 press"
               >
-                <Settings className="w-4 h-4" />
+                <Settings className="w-5 h-5" />
               </button>
             )}
           </div>
@@ -2401,9 +2377,10 @@ export default function App() {
         {workspaceView === 'curriculum' && (
           <nav
             aria-label="Subjects"
-            className="glass sticky top-safe-14 z-20 bg-(--bg-chrome) border-b border-(--line)"
+            className="sticky top-safe-14 z-20 px-4 md:px-6 lg:pl-4 lg:pr-8 pt-1 pointer-events-none"
           >
-            <div className="flex items-center gap-2 px-4 md:px-6 lg:px-8 py-2.5 overflow-x-auto [scrollbar-width:none]">
+            <div ref={glassRef} className="glass relative w-max max-w-full rounded-full overflow-hidden pointer-events-auto">
+            <div className="flex items-center gap-0.5 p-1 overflow-x-auto [scrollbar-width:none]">
               {SUBJECTS.map((subj) => {
                 const st = getSubjectProgress(subj.id);
                 const active = activeTab === subj.id;
@@ -2414,26 +2391,27 @@ export default function App() {
                     type="button"
                     onClick={() => handleSelectSubject(subj.id)}
                     aria-pressed={active}
-                    className={`shrink-0 inline-flex items-center gap-2 h-9 px-3.5 rounded-full border text-sm press cursor-pointer ${
+                    className={`shrink-0 inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-sm press cursor-pointer ${
                       active
-                        ? 'bg-(--bg-surface) border-transparent font-semibold text-slate-900 dark:text-slate-50 shadow-[0_0_0_1.5px_var(--chip)]'
-                        : 'border-(--line) font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface)'
+                        ? 'glass-chip font-semibold text-slate-900 dark:text-slate-50'
+                        : 'font-medium text-slate-700 dark:text-slate-300'
                     }`}
                     style={{ '--chip': accent } as CSSProperties}
                   >
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
                     <span>{subj.name}</span>
-                    <span className="tabular-nums text-xs font-medium text-slate-400 dark:text-slate-500">{st.pct}%</span>
+                    <span className="tabular-nums text-xs font-medium text-slate-500 dark:text-slate-400">{st.pct}%</span>
                   </button>
                 );
               })}
+            </div>
             </div>
           </nav>
         )}
 
         <main
           key={workspaceView}
-          className="flex-1 px-4 pt-4 md:px-6 md:pt-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto space-y-6 animate-enter"
+          className="flex-1 px-4 pt-4 md:px-6 md:pt-6 lg:pl-4 lg:pr-8 pb-32 lg:pb-8 max-w-[1440px] w-full mx-auto space-y-6 animate-enter"
         >
           {/* Saved-on-Close Session Confirmation Banner */}
           {!isParentView && timerRecoveryNotice && (
@@ -2571,7 +2549,7 @@ export default function App() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={`Search ${currentSubject.name}`}
-                    className="w-full h-10 pl-10 pr-9 text-sm bg-(--bg-surface) border border-(--line) rounded-full text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-(--a) focus:ring-4 focus:ring-(--a-soft) transition-[border-color,box-shadow]"
+                    className="w-full h-10 pl-10 pr-9 text-sm btn-glass border border-(--line) rounded-full text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-(--a) focus:ring-4 focus:ring-(--a-soft) transition-[border-color,box-shadow]"
                   />
                   {searchQuery && (
                     <button
@@ -2585,7 +2563,7 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="inline-flex items-center h-10 p-1 bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 rounded-full">
+                <div className="inline-flex items-center h-10 p-1 glass-track rounded-full">
                   {(
                     [
                       { id: 'all', label: 'All', n: currentSubjectStats.total },
@@ -2600,7 +2578,7 @@ export default function App() {
                       aria-pressed={statusFilter === tab.id}
                       className={`h-8 px-3.5 text-sm font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                         statusFilter === tab.id
-                          ? 'bg-(--bg-surface) text-slate-900 dark:text-slate-50 shadow-sm'
+                          ? 'glass-chip text-slate-900 dark:text-slate-50'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
@@ -2610,7 +2588,7 @@ export default function App() {
                 </div>
 
                 {activeTab === 'chem' && (
-                  <div className="inline-flex items-center h-10 p-1 bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 rounded-full">
+                  <div className="inline-flex items-center h-10 p-1 glass-track rounded-full">
                     {(['all', 'Physical', 'Inorganic', 'Organic'] as const).map((branch) => (
                       <button
                         key={branch}
@@ -2619,7 +2597,7 @@ export default function App() {
                         aria-pressed={branchFilter === branch}
                         className={`h-8 px-3 text-sm font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                           branchFilter === branch
-                            ? 'bg-(--bg-surface) text-slate-900 dark:text-slate-50 shadow-sm'
+                            ? 'glass-chip text-slate-900 dark:text-slate-50'
                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
@@ -2632,7 +2610,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleAllUnits}
-                  className="press ml-auto h-10 px-4 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="press ml-auto h-10 px-4 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 btn-glass inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {areAllCurrentCollapsed ? <ChevronsUpDown className="w-4 h-4" /> : <ChevronsDownUp className="w-4 h-4" />}
                   {areAllCurrentCollapsed ? 'Expand all' : 'Collapse all'}
@@ -2719,7 +2697,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setConfirmResetSubject(false)}
-                            className="press h-9 px-3.5 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) cursor-pointer whitespace-nowrap"
+                            className="press h-9 px-3.5 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 btn-glass cursor-pointer whitespace-nowrap"
                           >
                             Cancel
                           </button>
@@ -2747,9 +2725,9 @@ export default function App() {
       {deletedLog && (
         <div
           role="status"
-          className="fixed z-40 left-1/2 -translate-x-1/2 bottom-[calc(var(--sab)+5.5rem)] lg:bottom-[calc(var(--sab)+1.5rem)] w-max max-w-[calc(100vw-2rem)]"
+          className="fixed z-40 left-1/2 -translate-x-1/2 bottom-[calc(var(--sab)+6rem)] lg:bottom-[calc(var(--sab)+1.5rem)] w-max max-w-[calc(100vw-2rem)]"
         >
-          <div className="flex items-center gap-3 pl-4 pr-2 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-lg text-sm">
+          <div ref={glassRef} className="glass relative flex items-center gap-3 pl-5 pr-2 py-1.5 rounded-full text-slate-900 dark:text-slate-50 font-medium text-sm animate-pop-in">
             <span className="truncate">
               Deleted {formatDurationHuman(deletedLog.log.durationSeconds)} of{' '}
               {(SUBJECTS.find((s) => s.id === deletedLog.log.subjectId) || SUBJECTS[0]).name}
@@ -2757,7 +2735,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleUndoDelete}
-              className="px-3 py-1.5 rounded-lg font-semibold text-emerald-300 dark:text-emerald-700 hover:bg-white/10 dark:hover:bg-slate-900/10 cursor-pointer shrink-0"
+              className="px-3 py-1.5 rounded-full font-semibold text-(--a-text) hover:bg-(--a-soft) cursor-pointer shrink-0"
             >
               Undo
             </button>
@@ -2765,7 +2743,7 @@ export default function App() {
               type="button"
               onClick={() => setDeletedLog(null)}
               aria-label="Dismiss"
-              className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:bg-white/10 dark:hover:bg-slate-900/10 cursor-pointer shrink-0"
+              className="p-1.5 rounded-full text-slate-500 dark:text-slate-400 hover:bg-(--a-soft) cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -2773,17 +2751,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Bottom tab bar (portrait tablet and phones), placed just above the navigation bar strip */}
-      <nav
-        aria-label="Main"
-        className="glass lg:hidden fixed z-30 bottom-safe inset-x-safe bg-(--bg-tabbar) border-t border-(--line)"
-      >
-        <div
-          className="grid max-w-xl mx-auto px-2 pt-1.5 pb-1"
-          style={{ gridTemplateColumns: `repeat(${navTabs.length}, minmax(0, 1fr))` }}
-        >
-          {navTabs.map(renderNavButton)}
-        </div>
+      {/* Floating tab bar (portrait tablet and phones), just above the gesture bar */}
+      <nav aria-label="Main" ref={glassRef} className="glass tabbar lg:hidden fixed z-30 p-1">
+        <GlassTabs tabs={navTabs} active={workspaceView} onSelect={(id) => setWorkspaceView(id)} />
       </nav>
     </div>
   );

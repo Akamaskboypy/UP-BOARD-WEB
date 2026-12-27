@@ -175,7 +175,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
             April {session} – March {session + 1} · tap any day to see it
           </p>
         </div>
-        <div className="inline-flex items-center gap-1 rounded-full bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 p-1">
+        <div className="inline-flex items-center gap-1 rounded-full glass-track p-1">
           <button
             type="button"
             aria-label="Previous session"
@@ -184,7 +184,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
               setTip(null);
               setSession((s) => s - 1);
             }}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-(--glass-chip) disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -199,7 +199,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
               setTip(null);
               setSession((s) => s + 1);
             }}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-(--bg-surface) disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-(--glass-chip) disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -214,7 +214,7 @@ export default function YearView({ studyLogs, selectedDate, onSelectDate, isDark
           { label: 'Longest streak', value: `${data.longest} ${data.longest === 1 ? 'day' : 'days'}`, sub: 'in a row this session' },
           { label: 'Goal met', value: `${data.goalDays} ${data.goalDays === 1 ? 'day' : 'days'}`, sub: `${thirds[2]} or more` },
         ].map((s) => (
-          <div key={s.label} className="rounded-2xl bg-slate-100/70 dark:bg-slate-800/35 pitch:bg-(--bg-inset) px-4 py-3 min-w-0">
+          <div key={s.label} className="rounded-2xl btn-glass px-4 py-3 min-w-0">
             <div className="text-[11px] text-slate-500 dark:text-slate-400">{s.label}</div>
             <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">{s.value}</div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{s.sub}</div>

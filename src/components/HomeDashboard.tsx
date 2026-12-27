@@ -46,7 +46,7 @@ const GOAL_OPTIONS = [60, 90, 120, 180, 240, 300, 360, 480];
 
 const eyebrow = 'text-xs font-semibold tracking-wide text-(--a-text)';
 const ghostButton =
-  'press inline-flex items-center gap-2 h-11 px-4 rounded-full text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 pitch:hover:bg-zinc-900 cursor-pointer';
+  'press inline-flex items-center gap-2 h-11 px-4 rounded-full text-sm font-medium btn-glass text-slate-700 dark:text-slate-200 cursor-pointer';
 const accentButton = 'btn-accent press inline-flex items-center gap-2 h-11 px-5 rounded-full text-sm font-semibold cursor-pointer';
 
 function greeting(hour: number): string {
@@ -299,7 +299,7 @@ export default function HomeDashboard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {nextExam && (
-            <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-(--bg-surface) border border-(--line) text-sm font-medium text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full btn-glass text-sm font-medium text-slate-600 dark:text-slate-300">
               <CalendarDays className="w-4 h-4 text-slate-400 dark:text-slate-500" />
               {nextExam.daysLeft === 0 ? 'First exam today' : `${nextExam.daysLeft} days to boards`}
             </span>

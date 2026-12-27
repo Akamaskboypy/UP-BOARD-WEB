@@ -105,7 +105,7 @@ export default function StatsOverview({
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">Time by subject</h2>
-          <div className="inline-flex p-1 rounded-full bg-slate-200/60 dark:bg-slate-800/50 pitch:bg-zinc-900 text-xs">
+          <div className="inline-flex p-1 rounded-full glass-track text-xs">
             {(
               [
                 [7, '7 days'],
@@ -118,7 +118,7 @@ export default function StatsOverview({
                 type="button"
                 onClick={() => setRange(r)}
                 aria-pressed={range === r}
-                className={`h-7 px-3 rounded-full font-medium cursor-pointer transition-colors ${ range === r ? 'bg-(--bg-surface) text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200' }`}
+                className={`h-7 px-3 rounded-full font-medium cursor-pointer transition-colors ${ range === r ? 'glass-chip text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200' }`}
               >
                 {label}
               </button>

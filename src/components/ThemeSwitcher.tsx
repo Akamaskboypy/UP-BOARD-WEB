@@ -19,7 +19,7 @@ export default function ThemeSwitcher({ theme, onChangeTheme, showLabels = false
     <div
       role="group"
       aria-label="Color theme"
-      className="inline-flex items-center p-1 rounded-full bg-slate-200/60 dark:bg-slate-800/60 pitch:bg-zinc-900 shrink-0"
+      className="inline-flex items-center p-1 rounded-full glass-track shrink-0"
     >
       {OPTIONS.map((opt) => {
         const isActive = theme === opt.id;
@@ -30,7 +30,7 @@ export default function ThemeSwitcher({ theme, onChangeTheme, showLabels = false
             onClick={() => onChangeTheme(opt.id)}
             aria-pressed={isActive}
             title={opt.title}
-            className={`h-8 px-3 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${ isActive ? 'bg-white dark:bg-(--bg-surface) pitch:bg-zinc-900 text-slate-900 dark:text-slate-100 pitch:text-white shadow-2xs border border-slate-200/70 dark:border-slate-700/70 pitch:border-zinc-700' : 'text-slate-500 dark:text-slate-400 pitch:text-zinc-500 hover:text-slate-900 dark:hover:text-slate-200 pitch:hover:text-zinc-200 border border-transparent' }`}
+            className={`h-8 px-3 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${ isActive ? 'glass-chip text-slate-900 dark:text-slate-100 pitch:text-white' : 'text-slate-500 dark:text-slate-400 pitch:text-zinc-500 hover:text-slate-900 dark:hover:text-slate-200 pitch:hover:text-zinc-200' }`}
           >
             {opt.id === 'light' && <Sun className="w-3.5 h-3.5 shrink-0" />}
             {opt.id === 'dark' && <Moon className="w-3.5 h-3.5 shrink-0" />}

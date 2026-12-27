@@ -138,7 +138,7 @@ export default function AppSettingsModal({
 
   const sectionTitle = 'text-xs font-semibold text-slate-500 dark:text-slate-400';
   const outlineButton =
-  'press h-9 px-3.5 rounded-full border border-(--line) text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50';
+  'press h-9 px-3.5 rounded-full btn-glass text-sm font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50';
 
   const saveBackup = async () => {
     setBackupBusy(true);
@@ -170,12 +170,12 @@ export default function AppSettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-slate-950/60 animate-fade-in" onClick={onClose} />
+      <div className="fixed inset-0 bg-slate-950/20 dark:bg-black/50 animate-fade-in" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-settings-title"
-        className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain animate-pop-in bg-(--bg-surface) border border-(--line) rounded-[1.75rem] p-6 shadow-2xl space-y-6 [&>section]:border-t [&>section]:border-(--line) [&>section]:pt-6"
+        className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain animate-pop-in glass-sheet p-6 space-y-6 [&>section]:border-t [&>section]:border-(--line) [&>section]:pt-6"
       >
         <div className="flex items-start justify-between gap-3">
           <h2
@@ -213,10 +213,10 @@ export default function AppSettingsModal({
               aria-checked={effectsOn}
               aria-label="Moving effects"
               onClick={() => onChangeEffects(!effectsOn)}
-              className={`relative shrink-0 w-11 h-6 rounded-full transition-colors cursor-pointer ${ effectsOn ? 'bg-(--a)' : 'bg-slate-300 dark:bg-slate-700 pitch:bg-zinc-700' }`}
+              className={`glass-switch relative shrink-0 w-[60px] h-7 rounded-full transition-colors cursor-pointer ${ effectsOn ? 'bg-(--a)' : 'bg-slate-400/40 dark:bg-white/15' }`}
             >
               <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${ effectsOn ? 'translate-x-5' : '' }`}
+                className={`absolute top-0.5 left-0.5 w-[34px] h-6 rounded-full bg-white shadow ${ effectsOn ? 'translate-x-[22px]' : '' }`}
               />
             </button>
           </label>
